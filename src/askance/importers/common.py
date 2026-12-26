@@ -1,7 +1,7 @@
 """What all importers share."""
 
 import codecs
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -27,7 +27,7 @@ class ImportProblem(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class Reading[Record]:
-    """What one file contained."""
+    """What the files of one kind contained."""
 
     records: tuple[Record, ...]
     periods: tuple[Period, ...] = ()
@@ -68,6 +68,11 @@ def lines(text: str) -> Iterator[tuple[int, str]]:
     for number, line in enumerate(text.split("\n"), start=1):
         if line.strip():
             yield number, line
+
+
+def unreadable(line_number: int, path: Path, paths: Sequence[Path]) -> str:
+    where = f" of {path.name}" if len(paths) > 1 else ""
+    return f"line {line_number}{where} cannot be read"
 
 
 def text(value: Any) -> str:

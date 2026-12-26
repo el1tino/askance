@@ -70,7 +70,7 @@ This is the biggest hole. Such a person can do everything the developer can.
 |---|---|---|
 | Edits a file on the PC before it is exported | Files from the PC are changeable, which is the default. Never Explained | |
 | **Sends fake telemetry** to the protected log | Compares telemetry, Sysmon and hook records. Time, text, event numbers, computer and session must fit | **A complete fake that fits gives Explained.** We tried it, and the files then look the same as after a real click |
-| Names another program `claude.exe` | Shows its full path in the process chain | The name is the only check. Claude Code is installed in a folder the user can change |
+| Names another program `claude.exe` | Shows its full path in the process chain. If the alert is about that program itself, it needs a recorded action that clearly fits, or it is Not explained | For everything it starts, the name is the only check. Claude Code is installed in a folder the user can change |
 | Changes what an approved command does, for example through `PATH`, `BASH_ENV` or the shell file that Claude Code loads | Nothing. The command line stays the same | **Explained** |
 | Deletes or holds back events | Event numbers skip, so there is a gap. Never Explained | If nothing is sent at all: Not explained, or possible hijack |
 
@@ -101,7 +101,7 @@ an attacker could use the real Claude Code to send events, so it would still not
 | Way | What Askance does | What is left |
 |---|---|---|
 | A command contains HTML or control characters | Everything is escaped, scripts are forbidden, invisible characters are shown as codes. In the terminal and in error messages too | |
-| A file is made to use up memory or time | XML definitions are refused. Deep nesting, huge numbers and impossible dates do not stop it. Work that grew with the square of the file size was replaced | There is no size limit. A very large file takes long. You can stop Askance at any time |
+| A file is made to use up memory or time | XML definitions are refused. Deep nesting, huge numbers and impossible dates do not stop it. Work that grew with the square of the file size was replaced | A file can have up to 500 MB. Reading that takes minutes and several GB of memory. You can stop Askance at any time |
 | A website in the same browser wants to read the pages | Password, only `127.0.0.1`, other host names refused, cookie only for the same site | Another local web server on the same PC gets the cookie from the browser |
 | Another program of the same user | Nothing | It can read the exported files directly |
 | Secrets in the files | Known kinds are removed before anything is shown | **Unknown kinds stay.** Treat all files as confidential |
@@ -120,9 +120,9 @@ vulnerability was listed for any of the libraries. That can change every day.
 
 ## How this was checked
 
-- **97 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
+- **101 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
   misses.
-- **Every rule was removed once**, 69 for the verdicts and the import, and 31 for the web page. A
+- **Every rule was removed once**, 88 for the verdicts and the import, and 31 for the web page. A
   test had to fail each time.
 - **Damaged and hostile files:** 1,600 broken versions of the files, with impossible dates and
   numbers. Askance either read them or refused them with a message.

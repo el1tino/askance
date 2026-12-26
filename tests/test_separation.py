@@ -8,7 +8,7 @@ import pytest
 SRC = Path(__file__).parents[1] / "src" / "askance"
 CORE = {"records", "commands", "matching", "sensitive", "text", "verdict"}
 ALLOWED = set(
-    "base64 binascii collections collections.abc dataclasses datetime enum "
+    "base64 binascii bisect collections collections.abc dataclasses datetime enum "
     "itertools ntpath re unicodedata".split()
 )
 

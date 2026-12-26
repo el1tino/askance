@@ -261,11 +261,37 @@ def test_protected_can_be_given_more_than_once(capsys: pytest.CaptureFixture[str
     assert "Verdict: Explained" in out
 
 
-def test_a_second_file_of_the_same_kind_is_not_silently_ignored(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize("again", [[], ["--telemetry"]])
+def test_several_files_of_one_kind_are_all_used(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, again: list[str]
 ) -> None:
-    error = refused(capsys, "verdict", *FILES, "--telemetry", "more.jsonl")
-    assert "--telemetry: can be given only once" in error
+    lines = (CAPTURE / "telemetry.jsonl").read_text("utf-8").splitlines(keepends=True)
+    parts = [tmp_path / "t1.jsonl", tmp_path / "t2.jsonl"]
+    parts[0].write_text("".join(lines[:20]), "utf-8")
+    parts[1].write_text("".join(lines[20:]), "utf-8")
+    marks = ["--protected", "alert", "telemetry", "sysmon"]
+    main(["verdict", *FILES, *marks])
+    whole = capsys.readouterr().out
+    others = [text for text in FILES if "telemetry" not in text]
+    main(["verdict", *others, "--telemetry", str(parts[0]), *again, str(parts[1]), *marks])
+    several = capsys.readouterr().out
+    assert "protected, 2 files, " in several
+    assert several.replace("2 files, ", "") == whole
+
+
+def test_a_second_list_of_helpers_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    error = refused(capsys, "verdict", *FILES, "--helpers", "a.toml", "--helpers", "b.toml")
+    assert "--helpers: can be given only once" in error
+
+
+def test_reading_large_files_is_announced(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main(["verdict", *FILES])
+    assert capsys.readouterr().err == ""
+    monkeypatch.setattr("askance.cli._LARGE", 1000)
+    main(["verdict", *FILES])
+    assert capsys.readouterr().err == "Reading 0.3 MB of files. This can take a while.\n"
 
 
 @pytest.mark.parametrize("port", ["abc", "-1", "65536"])

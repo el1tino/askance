@@ -4,7 +4,9 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
 
-from askance.matching import Link, Match, match
+import pytest
+
+from askance.matching import Link, Match, action_of, match
 from askance.records import AgentAction, FlaggedProcess, ProcessStart
 
 T0 = datetime(2026, 1, 5, 10, 0, 0, tzinfo=UTC)
@@ -313,4 +315,56 @@ def test_the_same_command_many_times_does_not_stall_the_search() -> None:
     begin = perf_counter()
     found = match(flag(shells[-1]), [agent, *shells], actions, {"claude.exe"})
     assert found.link is Link.AMBIGUOUS
+    assert perf_counter() - begin < 1.5
+
+
+# Is this really the agent the records are from?
+
+
+NAMES = {"claude.exe"}
+
+
+def test_an_action_that_ran_in_its_shell_shows_which_agent_it_was() -> None:
+    agent = process("agent", 0, None, image=AGENT)
+    other = process("other", 0, None, image=AGENT)
+    shell = process("shell", 10, agent, image=BASH, line=shell_line("npm test"))
+    did = action("a", 9, 20)
+    assert action_of(agent, [agent, other, shell], [did], NAMES) == did
+    assert action_of(other, [agent, other, shell], [did], NAMES) is None
+
+
+@pytest.mark.parametrize("start", [5, 25])
+def test_a_shell_outside_the_time_of_the_action_shows_nothing(start: float) -> None:
+    agent = process("agent", 0, None, image=AGENT)
+    shell = process("shell", start, agent, image=BASH, line=shell_line("npm test"))
+    assert action_of(agent, [agent, shell], [action("a", 9, 20)], NAMES) is None
+
+
+def test_an_action_on_another_computer_shows_nothing() -> None:
+    agent = process("agent", 0, None, image=AGENT)
+    shell = process("shell", 10, agent, image=BASH, line=shell_line("npm test"))
+    elsewhere = replace(action("a", 9, 20), computer="OTHER-PC")
+    assert action_of(agent, [agent, shell], [elsewhere], NAMES) is None
+
+
+def test_two_agents_with_the_same_command_show_nothing() -> None:
+    agent = process("agent", 0, None, image=AGENT)
+    other = process("other", 0, None, image=AGENT)
+    shells = [
+        process("one", 10, agent, image=BASH, line=shell_line("npm test")),
+        process("two", 11, other, image=BASH, line=shell_line("npm test")),
+    ]
+    for one in (agent, other):
+        assert action_of(one, [agent, other, *shells], [action("a", 9, 20)], NAMES) is None
+
+
+def test_many_actions_and_shells_do_not_stall_this_search() -> None:
+    agent = process("agent", 0, None, image=AGENT)
+    shells = [
+        process(f"s{number}", number, agent, image=BASH, line=shell_line("npm test"), pid=number)
+        for number in range(1, 5_000)
+    ]
+    actions = [action(f"a{number}", number + 0.1, number + 0.2) for number in range(1, 5_000)]
+    begin = perf_counter()
+    assert action_of(agent, [agent, *shells], actions, NAMES) is None
     assert perf_counter() - begin < 1.5

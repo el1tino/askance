@@ -35,6 +35,12 @@ developer's PC.
 | Sysmon log | Yes | XML. `.evtx` files are not read |
 | Claude Code hook records | No | One hook input per line, exactly as Claude Code sends it |
 
+You can give several files of one kind, for example
+`--telemetry telemetry-2026-01-05.jsonl telemetry.jsonl`. Askance puts them together, so a file
+that you forgot shows as a gap, and records that are in two files count once. This helps if the
+collector starts a new file when one is full. The mark after `--protected` is for all files of that
+kind. If one of them could have been changed, leave the kind out.
+
 Export **everything** for the time you are interested in. Records you filter out look the
 same as records someone deleted.
 
@@ -78,7 +84,7 @@ same as records someone deleted.
 | Claude Code's event numbers skip | "2 telemetry events are missing", with the times around the hole |
 | Records go up in number but back in time | "the clock was set back", with the times that cannot be trusted |
 | Telemetry has no event numbers | "cannot be checked for gaps" |
-| A line is damaged | "line 7 cannot be read" |
+| A line is damaged | "line 7 cannot be read", with the file's name if there are several |
 | Defender returned only the first page of a list | "this is only a part of a longer list of alerts" |
 | An entry in the alert file is not an alert | "1 entry is not an alert and was left out" |
 | An alert came without its evidence | The alert is shown, with a note, and is Not explained |
@@ -90,7 +96,7 @@ If two sources disagree about a command or an approval, the field stays empty an
 says why. Askance does not pick a side.
 
 A damaged Sysmon or alert file is refused, with a message that says what is wrong. So is a file
-that was given as hook records but has none in it, and a second file of the same kind.
+that was given as hook records but has none in it.
 
 ## What is decided before secrets are removed
 
@@ -132,6 +138,16 @@ works. The log and its record numbers continue after that, so the gap stays visi
 One bug was found this way. A secret with a quote in it (`it's-...`) damaged another
 command that also contained `it'`, so that command no longer matched. Secrets are now
 split at quotes, and a test with 3,000 random commands covers it.
+
+## Large files
+
+Files over 500 MB are refused. For smaller ones, this was measured with a made-up Sysmon log on a
+small Linux machine:
+
+| Process starts | File | Time | Memory |
+|---|---|---|---|
+| 40,000, every command different | 29 MB | 6 s | 0.2 GB |
+| 40,000, the same few commands | 28 MB | 3 s | 0.2 GB |
 
 ## Limits
 

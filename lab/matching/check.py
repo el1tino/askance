@@ -161,7 +161,7 @@ def main(folder: Path) -> int:
     evidence = read(folder)
     print(clocks(evidence))
     for file in evidence.files:
-        print(f"{file.name}: {file.records} records, gaps: {file.gaps or 'none'}")
+        print(f"{', '.join(file.names)}: {file.records} records, gaps: {file.gaps or 'none'}")
     fine = fine and len(runs) == 10 and all(runs) and all(others)
     if (folder / "planted.json").exists():
         planted, before, left = planted_secrets(folder, evidence)

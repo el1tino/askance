@@ -10,7 +10,7 @@ The full table is [below](#all-cases). It lists every case, including the misses
 
 | Test | What is real | Result |
 |---|---|---|
-| 97 labelled cases | Nothing. All files are made up | 93 right (95.9%), no wrong Explained |
+| 101 labelled cases | Nothing. All files are made up | 97 right (96.0%), no wrong Explained |
 | 3,600 random scenes with a known truth | Nothing. All files are made up | No wrong Explained, 725 right Explained |
 | 61 verdicts on three fresh Windows machines | Windows, shells, processes and Sysmon records | 61 right in the final version. One earlier run got 60 |
 
@@ -68,7 +68,7 @@ them, not the cases that existed before. No wrong Explained is known in the fina
 does not mean there is none.
 
 Every rule was also removed once, to check that a test then fails. In Phase 3, 9 of 37 removed
-rules went unnoticed at first, in Phase 5 another 4 of 52, and in the last check 1 of 17 new ones.
+rules went unnoticed at first, in Phase 5 another 4 of 52, and in the last checks 3 of 36 new ones.
 The tests were extended until all were noticed.
 
 ## The misses
@@ -85,14 +85,14 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 ## All cases
 
 <!-- results: written by lab/verdicts/score.py -->
-**93 of 97 cases right (95.9%). Wrong Explained verdicts: 0.**
+**97 of 101 cases right (96.0%). Wrong Explained verdicts: 0.**
 
 | Right answer | Explained | Agent action, needs review | Possible hijack | Not explained |
 |---|---|---|---|---|
 | Explained | 18 |  |  |  |
-| Agent action, needs review |  | 37 | 1 |  |
+| Agent action, needs review |  | 39 | 1 |  |
 | Possible hijack |  | 1 | 10 |  |
-| Not explained |  |  | 2 | 28 |
+| Not explained |  |  | 2 | 30 |
 
 ### One alert, four stories
 
@@ -257,12 +257,21 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 | Command in the tool input | A person clicks yes. The telemetry has the whole command, but in another field. | Explained | Explained | ok |
 | Long command in the tool input | A person clicks yes. Claude Code cuts the command after 512 characters. | Agent action, needs review | Agent action, needs review | ok |
 
+### Alerts about the agent itself
+
+| Case | What happened | Right | Askance | |
+|---|---|---|---|---|
+| The agent itself | Its records show commands that it started. | Agent action, needs review | Agent action, needs review | ok |
+| Only the name of the agent | Another program is called claude.exe too. The real agent works at the same time. | Not explained | Not explained | ok |
+| Copies a command of the agent | A second claude.exe starts the same command while the real agent runs it. | Not explained | Not explained | ok |
+
 ### Alerts about several processes
 
 | Case | What happened | Right | Askance | |
 |---|---|---|---|---|
 | One explained, one not | The second is from a terminal. | Not explained | Not explained | ok |
 | One explained, one from a hook | The most cautious answer counts. | Possible hijack | Possible hijack | ok |
+| One explained, one is the agent | Defender lists the agent as well. | Agent action, needs review | Agent action, needs review | ok |
 | Process without an ID | The alert leaves it out for one of two. | Not explained | Not explained | ok |
 | No process at all | The alert is about a file only. | Not explained | Not explained | ok |
 <!-- end of results -->

@@ -141,7 +141,7 @@
 <tbody>
 {% for source in sources %}
 <tr>
-<th scope="row">{{ source.value }}</th>
+<th scope="row">{{ source.value }}{% if source in files and files[source].names | length > 1 %} ({{ files[source].names | length }} files){% endif %}</th>
 {% if source in files %}
 {% set file = files[source] %}
 <td>{{ "protected" if file.protected else "changeable" }}</td>

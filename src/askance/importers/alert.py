@@ -19,7 +19,15 @@ _PROCESS = "#microsoft.graph.security.processEvidence"
 _DEVICE = "#microsoft.graph.security.deviceEvidence"
 
 
-def read_alerts(path: Path) -> Reading[Alert]:
+def read_alerts(*paths: Path) -> Reading[Alert]:
+    readings = [_read_file(path) for path in paths]
+    return Reading(
+        records=tuple(dict.fromkeys(alert for reading in readings for alert in reading.records)),
+        gaps=tuple(gap for reading in readings for gap in reading.gaps),
+    )
+
+
+def _read_file(path: Path) -> Reading[Alert]:
     text = read_text(path)
     try:
         content = json.loads(text)

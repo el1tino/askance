@@ -55,8 +55,10 @@ class Gap:
 
 @dataclass(frozen=True, slots=True)
 class SourceFile:
+    """All files of one kind that were given."""
+
     source: Source
-    name: str
+    names: tuple[str, ...]
     protected: bool  # Exported from a separate log system, as the person who gave it says.
     records: int
     periods: tuple[Period, ...]

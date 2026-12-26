@@ -6,6 +6,7 @@ command, which the telemetry may lack.
 
 import json
 from collections import defaultdict
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from askance.importers.common import (
     lines,
     read_text,
     text,
+    unreadable,
 )
 from askance.records import Gap
 
@@ -28,10 +30,26 @@ class HookRecord:
     commands: tuple[str, ...]
 
 
-def read_hooks(path: Path) -> Reading[HookRecord]:
-    tools: dict[str, str] = {}
-    commands: dict[str, list[str]] = defaultdict(list)
-    gaps = []
+def read_hooks(*paths: Path) -> Reading[HookRecord]:
+    records: dict[str, list[tuple[str, str]]] = defaultdict(list)  # Tool and command.
+    gaps: list[Gap] = []
+    for path in paths:
+        gaps += _read_file(path, paths, records)
+    return Reading(
+        records=tuple(
+            HookRecord(
+                action_id, found[-1][0], tuple(dict.fromkeys(command for _, command in found))
+            )
+            for action_id, found in records.items()
+        ),
+        gaps=tuple(gaps),
+    )
+
+
+def _read_file(
+    path: Path, paths: Sequence[Path], records: dict[str, list[tuple[str, str]]]
+) -> Iterator[Gap]:
+    """Add the records of one file to ``records``, and yield where it is damaged."""
     others = found = 0
     for number, line in lines(read_text(path)):
         try:
@@ -47,16 +65,8 @@ def read_hooks(path: Path) -> Reading[HookRecord]:
             action_id = text(record["tool_use_id"])
             command = text(record["tool_input"]["command"])
         except UNREADABLE:
-            gaps.append(Gap(None, None, f"line {number} cannot be read"))
+            yield Gap(None, None, unreadable(number, path, paths))
             continue
-        tools[action_id] = record["tool_name"]
-        commands[action_id].append(command)
+        records[action_id].append((record["tool_name"], command))
     if others and not found:
         raise ImportProblem(f"{path.name}: there are no Claude Code hook records in this file")
-    return Reading(
-        records=tuple(
-            HookRecord(action_id, tool, tuple(dict.fromkeys(commands[action_id])))
-            for action_id, tool in tools.items()
-        ),
-        gaps=tuple(gaps),
-    )

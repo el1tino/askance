@@ -20,6 +20,8 @@ from askance.records import NEEDED, Evidence, Source, SourceFile, show_time
 from askance.text import safe
 from askance.verdict import Finding, defender_shows, judge
 
+_LARGE = 10_000_000  # Bytes. Reading more takes several seconds.
+
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
@@ -82,10 +84,16 @@ def main(argv: Sequence[str] | None = None) -> None:
 
 
 def _read(options: argparse.Namespace) -> Evidence:
-    given: dict[Source, Path | None] = {source: getattr(options, source.value) for source in Source}
-    files = {source: path for source, path in given.items() if path is not None}
+    given: dict[Source, list[Path] | None] = {
+        source: getattr(options, source.value) for source in Source
+    }
+    files = {source: paths for source, paths in given.items() if paths}
     if not files:
         raise ImportProblem("no files were given")
+    size = sum(path.stat().st_size for paths in files.values() for path in paths if path.is_file())
+    if size > _LARGE:
+        text = f"Reading {size / 1e6:,.1f} MB of files. This can take a while."
+        print(text, file=sys.stderr, flush=True)
     protected = {Source(name) for name in options.protected}
     helpers = read_helpers(options.helpers) if getattr(options, "helpers", None) else ()
     return read_evidence(files, protected, helpers)
@@ -106,7 +114,7 @@ def _program(text: str) -> str:
 
 
 class _Once(argparse.Action):
-    """Refuse a second file of the same kind. Otherwise the first one would silently not count."""
+    """Refuse a second value. Otherwise the first one would silently not count."""
 
     def __call__(
         self,
@@ -121,28 +129,30 @@ class _Once(argparse.Action):
 
 
 def _add_files(command: argparse.ArgumentParser, *, alert_needed: bool) -> None:
-    command.add_argument(
-        "--alert",
-        type=Path,
-        action=_Once,
-        required=alert_needed,
-        help="Defender alert, as JSON from Microsoft Graph",
-    )
-    for name, what in (
-        ("--telemetry", "Claude Code telemetry, as OTLP JSON lines"),
-        ("--sysmon", "the whole Sysmon log, saved as XML"),
-        ("--hooks", "Claude Code hook records, one per line"),
+    for source, what in (
+        (Source.ALERT, "Defender alerts, as JSON from Microsoft Graph"),
+        (Source.TELEMETRY, "Claude Code telemetry, as OTLP JSON lines"),
+        (Source.SYSMON, "the whole Sysmon log, saved as XML"),
+        (Source.HOOKS, "Claude Code hook records, one per line"),
     ):
-        command.add_argument(name, type=Path, action=_Once, help=what)
+        command.add_argument(
+            f"--{source.value}",
+            type=Path,
+            nargs="+",
+            action="extend",
+            required=alert_needed and source is Source.ALERT,
+            metavar="PATH",
+            help=f"{what}. Can be several files",
+        )
     command.add_argument(
         "--protected",
         nargs="+",
         action="extend",
         default=[],
-        metavar="FILE",
+        metavar="KIND",
         choices=[source.value for source in Source],
-        help="files exported from a separate log system: alert, telemetry, sysmon, hooks. "
-        "All others count as changeable.",
+        help="kinds of files exported from a separate log system: alert, telemetry, sysmon, "
+        "hooks. All others count as changeable. So does a kind with one changeable file.",
     )
     command.add_argument(
         "--agent",
@@ -221,6 +231,8 @@ def _files(evidence: Evidence) -> Iterator[str]:
 
 def _file(file: SourceFile) -> Iterator[str]:
     mark = "protected" if file.protected else "changeable"
+    if len(file.names) > 1:
+        mark = f"{mark}, {count(len(file.names), 'file')}"
     first = min((period.start for period in file.periods), default=None)
     last = max((period.end for period in file.periods), default=None)
     covered = f", {show_time(first)} to {show_time(last)}" if first and last else ""

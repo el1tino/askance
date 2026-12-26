@@ -1,14 +1,14 @@
 """Read shell actions from Claude Code telemetry.
 
-The file is what the OpenTelemetry Collector's file exporter writes: one batch of OTLP
-JSON per line. All events must be exported, not only the tool events, because gaps are
-found by the number Claude Code gives each event.
+The files are what the OpenTelemetry Collector's file exporter writes: one batch of OTLP
+JSON per line. It can start a new file when one is full. All events must be exported, not
+only the tool events, because gaps are found by the number Claude Code gives each event.
 """
 
 import json
 from bisect import bisect_left, insort
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +26,7 @@ from askance.importers.common import (
     read_text,
     read_time,
     text,
+    unreadable,
 )
 from askance.records import AgentAction, Approval, Gap, HookRun, Period, Source
 
@@ -97,9 +98,16 @@ class _Run:
         return self.certain and {event.interactive for event in self.events} - {None} == {True}
 
 
-def read_telemetry(path: Path) -> TelemetryReading:
+def read_telemetry(*paths: Path) -> TelemetryReading:
     events: dict[_Event, None] = {}  # An event that was delivered twice counts once.
-    gaps = []
+    gaps: list[Gap] = []
+    for path in paths:
+        gaps += _read_file(path, paths, events)
+    return _reading(list(events), gaps)
+
+
+def _read_file(path: Path, paths: Sequence[Path], events: dict[_Event, None]) -> Iterator[Gap]:
+    """Add the events of one file to ``events``, and yield where it is damaged."""
     broken: list[int] = []
     last_time: datetime | None = None
     for line_number, line in lines(read_text(path)):
@@ -110,15 +118,19 @@ def read_telemetry(path: Path) -> TelemetryReading:
             continue
         if not batch:
             continue
-        gaps += [Gap(last_time, batch[0].time, _unreadable(number)) for number in broken]
+        for number in broken:
+            yield Gap(last_time, batch[0].time, unreadable(number, path, paths))
         broken = []
         last_time = max(event.time for event in batch)
         events |= dict.fromkeys(batch)
-    gaps += [Gap(last_time, None, _unreadable(number)) for number in broken]
-    if not events:
+    for number in broken:
+        yield Gap(last_time, None, unreadable(number, path, paths))
+    if last_time is None:
         raise ImportProblem(f"{path.name}: there are no Claude Code events in this file")
 
-    runs, more_gaps = _runs(list(events))
+
+def _reading(events: list[_Event], gaps: list[Gap]) -> TelemetryReading:
+    runs, more_gaps = _runs(events)
     actions, rejected = _actions(runs)
     return TelemetryReading(
         records=tuple(actions),
@@ -136,10 +148,6 @@ def read_telemetry(path: Path) -> TelemetryReading:
             sorted((hook for run in runs for hook in _hook_runs(run)), key=lambda h: h.started)
         ),
     )
-
-
-def _unreadable(line_number: int) -> str:
-    return f"line {line_number} cannot be read"
 
 
 def _events(batch: dict[str, Any]) -> Iterator[_Event]:

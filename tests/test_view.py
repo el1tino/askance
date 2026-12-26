@@ -258,3 +258,13 @@ def test_an_alert_without_a_record_still_has_a_timeline(tmp_path: Path) -> None:
     found = rows(scene, tmp_path)
     assert found[0].windows == "No clear record of process 99999"
     assert found[0].flagged
+
+
+def test_an_alert_about_the_agent_itself_is_not_called_unrelated(tmp_path: Path) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    agent.action("npm test", 900)
+    scene.flag(agent.process)
+    evidence = read_evidence(scene.save(tmp_path), scene.protected)
+    [finding] = judge(evidence.alerts[0], evidence, {"claude.exe"}).findings
+    assert approval(finding) == "Does not apply. This is the agent itself, not one action."

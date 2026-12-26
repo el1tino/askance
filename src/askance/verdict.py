@@ -12,7 +12,7 @@ from datetime import datetime
 from enum import Enum
 
 from askance.commands import is_usual_shell, same_arguments
-from askance.matching import CLOCK_STEP, Link, Match, match, same_computer
+from askance.matching import CLOCK_STEP, Link, Match, action_of, match, same_computer
 from askance.records import (
     NEEDED,
     AgentAction,
@@ -108,8 +108,11 @@ def _judge_process(
 
     conflicts = list(contradictions(flagged, found.chain[0]))
     missing += conflicts
+    if child is None and seen.lower() in agent_names:
+        verdict, reasons, holes = _agent_itself(found.chain[0], evidence, agent_names)
+        return finding(Verdict.NOT_EXPLAINED if conflicts else verdict, reasons, holes)
     if child is None:
-        return finding(Verdict.NOT_EXPLAINED, *_no_agent(found, evidence, agent_names))
+        return finding(Verdict.NOT_EXPLAINED, *_no_agent(found, evidence))
 
     if Source.TELEMETRY in evidence.missing:
         reason = f"The agent started {program_name(child)}, but nothing shows what the agent did."
@@ -173,7 +176,7 @@ def same_program(one: str, other: str) -> bool:
     return ntpath.basename(one).lower() == ntpath.basename(other).lower()
 
 
-def _parent(image: str | None, pid: int | None) -> str:
+def _parent(image: str | None, pid: int | None = None) -> str:
     name = "a program" if image in (None, "", "-") else quote(ntpath.basename(image or ""))
     return f"{name} (process {pid})" if pid else name
 
@@ -202,12 +205,29 @@ def _not_recorded(flagged: FlaggedProcess, evidence: Evidence) -> tuple[list[str
     return reasons, list(_holes(evidence, Source.SYSMON, flagged.computer, at, at))
 
 
-def _no_agent(
-    found: Match, evidence: Evidence, agent_names: Collection[str]
-) -> tuple[list[str], list[str]]:
-    first, last = found.chain[0], found.chain[-1]
-    if ntpath.basename(first.image).lower() in agent_names:
-        return ["The flagged program is the agent itself, not something the agent did."], []
+def _agent_itself(
+    agent: ProcessStart, evidence: Evidence, agent_names: Collection[str]
+) -> tuple[Verdict, list[str], list[str]]:
+    """No single approval covers a whole agent, so this is never ``Explained``."""
+    action = action_of(agent, evidence.processes, evidence.actions, agent_names)
+    if action is None:
+        reason = f"The flagged program has the name of the agent, {program_name(agent)}."
+        hole = "No recorded action clearly fits it, so nothing shows that it is really the agent."
+        return Verdict.NOT_EXPLAINED, [reason], [hole]
+    return (
+        Verdict.REVIEW,
+        [
+            f"The flagged program is the agent itself, started by {_parent(agent.parent_image)}.",
+            f"Action {quote(action.action_id)} fits a program that it started, so the records are "
+            "from this agent.",
+            "The records show which commands it started, but not what it did by itself.",
+        ],
+        [],
+    )
+
+
+def _no_agent(found: Match, evidence: Evidence) -> tuple[list[str], list[str]]:
+    last = found.chain[-1]
     top = ntpath.basename(found.trail_ends_at or "")
     top = quote(top) if top else "an unknown program"
     missing = [f"The Sysmon log does not show what started {top}."]

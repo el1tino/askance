@@ -803,6 +803,91 @@ def test_a_time_outside_the_calendar_is_refused(save: Save, time: str) -> None:
         read_sysmon(save(sysmon_file(sysmon_event()).replace(stamp(0), time)))
 
 
+# Several files of one kind
+
+
+def telemetry_parts() -> list[str]:
+    done = decision(3, 9) | {"event.name": "tool_result"}
+    return [telemetry_line(any_event(0, 0), decision(1, 5)), telemetry_line(any_event(2, 7), done)]
+
+
+def named(tmp_path: Path, *texts: str) -> list[Path]:
+    paths = []
+    for number, text in enumerate(texts, start=1):
+        path = tmp_path / f"part-{number}.txt"
+        path.write_text(text, encoding="utf-8")
+        paths.append(path)
+    return paths
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_telemetry_in_two_files_reads_like_one(save: Save, tmp_path: Path, order: int) -> None:
+    parts = telemetry_parts()
+    whole = read_telemetry(save("\n".join(parts)))
+    assert read_telemetry(*named(tmp_path, *parts)[::order]) == whole
+    assert whole.gaps == ()
+    [action] = whole.records
+    assert action.opened and action.closed
+
+
+def test_a_telemetry_file_that_was_left_out_is_a_gap(tmp_path: Path) -> None:
+    later = telemetry_line(any_event(5, 20))
+    reading = read_telemetry(*named(tmp_path, telemetry_parts()[0], later))
+    assert [gap.reason for gap in reading.gaps] == ["3 telemetry events are missing"]
+
+
+def test_a_damaged_line_in_several_files_names_the_file(tmp_path: Path) -> None:
+    first, second = telemetry_parts()
+    paths = named(tmp_path, f"{first}\n{{oops", second)
+    [gap] = read_telemetry(*paths).gaps
+    assert gap.reason == "line 2 of part-1.txt cannot be read"
+    assert (gap.start, gap.end) == (at(5), None)
+    [gap] = read_hooks(*named(tmp_path, hook("a"), f"{hook('b')}\n{{oops")).gaps
+    assert gap.reason == "line 2 of part-2.txt cannot be read"
+
+
+def test_two_sysmon_exports_can_overlap(save: Save, tmp_path: Path) -> None:
+    events = [sysmon_event(n, n) for n in range(1, 5)]
+    whole = read_sysmon(save(sysmon_file(*events)))
+    parts = [sysmon_file(*events[:3]), sysmon_file(*events[1:])]
+    both = read_sysmon(*named(tmp_path, *parts))
+    assert both == whole
+    assert len(both.records) == 4
+    hole = [sysmon_file(*events[:1]), sysmon_file(*events[2:])]
+    [gap] = read_sysmon(*named(tmp_path, *hole)).gaps
+    assert gap.reason == "1 Sysmon record is missing"
+
+
+def test_alerts_from_several_files_are_each_shown_once(tmp_path: Path) -> None:
+    one, two = alert(process_evidence()), alert(process_evidence(), id="alert-2")
+    paths = named(tmp_path, json.dumps(one), json.dumps({"value": [two, one]}))
+    assert [found.alert_id for found in read_alerts(*paths).records] == ["alert-1", "alert-2"]
+
+
+def test_a_notice_about_any_of_several_alert_files_is_kept(tmp_path: Path) -> None:
+    page = {"@odata.nextLink": "x", "value": [alert(id="alert-2")]}
+    paths = named(tmp_path, json.dumps(alert()), json.dumps(page))
+    [gap] = read_alerts(*paths).gaps
+    assert gap.reason == "this is only a part of a longer list of alerts"
+
+
+def test_hook_records_from_several_files(tmp_path: Path) -> None:
+    reading = read_hooks(*named(tmp_path, hook("a"), hook("b")))
+    assert [record.action_id for record in reading.records] == ["a", "b"]
+
+
+def test_every_one_of_several_files_must_be_of_the_right_kind(tmp_path: Path) -> None:
+    event = telemetry_line(any_event(0, 0))
+    for read, good, wrong in (
+        (read_telemetry, event, "{}"),
+        (read_sysmon, sysmon_file(sysmon_event()), "<Events/>"),
+        (read_alerts, json.dumps(alert()), "{}"),
+        (read_hooks, hook(), event),
+    ):
+        with pytest.raises(ImportProblem, match=r"part-2\.txt: there are no"):
+            read(*named(tmp_path, good, wrong))
+
+
 # Everything together
 
 

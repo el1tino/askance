@@ -140,7 +140,7 @@ _QUOTING = re.compile(r"[\"'^`]|\\(?= )")
 
 def find(text: str) -> tuple[str, ...]:
     """Name every kind of sensitive place that ``text`` mentions."""
-    texts = [text, _QUOTING.sub("", text)]  # Quotes inside a word would hide it.
+    texts = list(dict.fromkeys([text, _QUOTING.sub("", text)]))  # Quotes in a word would hide it.
     for encoded in _ENCODED.findall(text):
         try:
             texts.append(base64.b64decode(encoded, validate=True).decode("utf-16-le"))
@@ -151,7 +151,8 @@ def find(text: str) -> tuple[str, ...]:
         for kind, places in _LIST.items()
         if any(_mentions(text, place) for place in places for text in texts)
     }
-    if any(is_hidden(character) and character not in "\t\r\n" for character in text):
+    ordinary = text.isascii() and text.isprintable()  # Much faster than looking at each one.
+    if not ordinary and any(is_hidden(char) and char not in "\t\r\n" for char in text):
         found.add(UNREADABLE)
     return _in_order(found)
 

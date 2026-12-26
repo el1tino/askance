@@ -4,8 +4,9 @@ What depends on the full text is decided here too, before secrets are removed: w
 the sensitive list, and which programs are known helpers.
 """
 
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import fields, is_dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ _SHORTENED = 1000
 # These say who started what, where and when. A planted command like "x --token claude"
 # must not turn claude.exe into a placeholder and hide the agent.
 _LEFT_ALONE = {
-    "action_id", "computer", "decided_by", "event", "guid", "helper", "image", "name",
+    "action_id", "computer", "decided_by", "event", "guid", "helper", "image", "names",
     "parent_guid", "parent_image", "record_id", "sensitive", "set_in", "tool",
 }  # fmt: skip
 HOOKS_ONLY = "only the hook records show this action"
@@ -31,27 +32,30 @@ NOT_IN_HOOKS = "the hook records do not show this action"
 
 
 def read_evidence(
-    files: Mapping[Source, Path],
+    files: Mapping[Source, Path | Sequence[Path]],
     protected: Collection[Source] = frozenset(),
     helpers: Collection[Helper] = (),
 ) -> Evidence:
-    """``protected`` names the files that were exported from a separate log system."""
+    """``protected`` names the kinds of files that were exported from a separate log system."""
+    paths = {
+        source: (given,) if isinstance(given, Path) else given for source, given in files.items()
+    }
     for source in protected:
-        if source not in files:
+        if not paths.get(source):
             raise ImportProblem(f"{source.value} is marked as protected, but no file was given")
 
     alerts: Reading[Alert] = Reading(())
     processes: Reading[ProcessStart] = Reading(())
     actions = TelemetryReading(())
     hooks: Reading[HookRecord] = Reading(())
-    if path := files.get(Source.ALERT):
-        alerts = read_alerts(path)
-    if path := files.get(Source.TELEMETRY):
-        actions = read_telemetry(path)
-    if path := files.get(Source.SYSMON):
-        processes = read_sysmon(path)
-    if path := files.get(Source.HOOKS):
-        hooks = read_hooks(path)
+    if found := paths.get(Source.ALERT):
+        alerts = read_alerts(*found)
+    if found := paths.get(Source.TELEMETRY):
+        actions = read_telemetry(*found)
+    if found := paths.get(Source.SYSMON):
+        processes = read_sysmon(*found)
+    if found := paths.get(Source.HOOKS):
+        hooks = read_hooks(*found)
 
     readings: dict[Source, Reading[Any]] = {
         Source.ALERT: alerts,
@@ -63,20 +67,20 @@ def read_evidence(
         files=tuple(
             SourceFile(
                 source=source,
-                name=files[source].name,
+                names=tuple(path.name for path in paths[source]),
                 protected=source in protected,
                 records=len(reading.records),
                 periods=reading.periods,
                 gaps=reading.gaps,
             )
             for source, reading in readings.items()
-            if source in files
+            if paths.get(source)
         ),
         alerts=alerts.records,
-        processes=tuple(_tag_process(process, helpers) for process in processes.records),
+        processes=tuple(_tag_processes(processes.records, helpers)),
         actions=tuple(
             replace(action, sensitive=find_sensitive(action.command or ""))
-            for action in _with_hooks(actions, hooks.records if Source.HOOKS in files else None)
+            for action in _with_hooks(actions, hooks.records if paths.get(Source.HOOKS) else None)
         ),
         hook_runs=actions.hook_runs,
         secrets_removed=0,
@@ -84,13 +88,17 @@ def read_evidence(
     return _without_secrets(evidence, hooks.records)
 
 
-def _tag_process(process: ProcessStart, helpers: Collection[Helper]) -> ProcessStart:
-    fitting = (h.name for h in helpers if h.fits(process.image, process.command_line))
-    return replace(
-        process,
-        sensitive=find_sensitive(f"{process.image} {process.command_line}"),
-        helper=next(fitting, None),
-    )
+def _tag_processes(
+    processes: Iterable[ProcessStart], helpers: Collection[Helper]
+) -> Iterator[ProcessStart]:
+    find = lru_cache(maxsize=None)(find_sensitive)  # The same commands run again and again.
+    for process in processes:
+        fitting = (h.name for h in helpers if h.fits(process.image, process.command_line))
+        yield replace(
+            process,
+            sensitive=find(f"{process.image} {process.command_line}"),
+            helper=next(fitting, None),
+        )
 
 
 def _with_hooks(

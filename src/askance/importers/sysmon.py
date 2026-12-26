@@ -4,8 +4,10 @@ The log must be exported whole for its time range. Sysmon numbers its records, s
 that were filtered out look the same as records that were deleted: both are a gap.
 """
 
+import io
 import xml.etree.ElementTree as ET
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,18 +39,22 @@ class _Event:
     kind: str
     time: datetime
     computer: str
-    data: dict[str, str]
+    state: str | None  # Set if Sysmon was started or stopped.
+    process: ProcessStart | None  # Set if a process started.
 
 
-def read_sysmon(path: Path) -> Reading[ProcessStart]:
-    events = [_event(path, element) for element in _parse(path) if _is_sysmon(element)]
-    if not events:
-        raise ImportProblem(f"{path.name}: there are no Sysmon events in this file")
+def read_sysmon(*paths: Path) -> Reading[ProcessStart]:
+    events: dict[_Event, None] = {}  # Two exports can overlap. The same event counts once.
+    for path in paths:
+        found = [_event(path, element) for element in _elements(path) if _is_sysmon(element)]
+        if not found:
+            raise ImportProblem(f"{path.name}: there are no Sysmon events in this file")
+        events |= dict.fromkeys(found)
     computers: dict[str, list[_Event]] = defaultdict(list)
     for event in sorted(events, key=lambda event: event.number):
         computers[event.computer].append(event)
     return Reading(
-        records=tuple(_process(path, event) for event in events if event.kind == _PROCESS_START),
+        records=tuple(event.process for event in events if event.process is not None),
         periods=tuple(
             Period(name, min(event.time for event in some), max(event.time for event in some))
             for name, some in computers.items()
@@ -57,7 +63,8 @@ def read_sysmon(path: Path) -> Reading[ProcessStart]:
     )
 
 
-def _parse(path: Path) -> list[ET.Element]:
+def _elements(path: Path) -> Iterator[ET.Element]:
+    """One event at a time, because the whole tree would need several times as much memory."""
     text = read_text(path)
     if "<!DOCTYPE" in text:
         # A small file with its own definitions can expand until memory runs out.
@@ -65,7 +72,10 @@ def _parse(path: Path) -> list[ET.Element]:
     if text.lstrip().startswith("<Event "):  # wevtutil leaves out the outer element.
         text = f"<Events>{text}</Events>"
     try:
-        return list(ET.fromstring(text).iter(f"{_NS}Event"))  # noqa: S314 (checked above)
+        for _, element in ET.iterparse(io.StringIO(text)):  # noqa: S314 (checked above)
+            if element.tag == f"{_NS}Event":
+                yield element
+                element.clear()
     except ET.ParseError as error:
         raise ImportProblem(f"{path.name}: this is not valid XML ({error})") from error
 
@@ -81,45 +91,40 @@ def _event(path: Path, element: ET.Element) -> _Event:
     try:
         assert system is not None  # noqa: S101 (_is_sysmon found the provider in it)
         created = system.find(f"{_NS}TimeCreated")
+        kind = system.findtext(f"{_NS}EventID") or ""
+        computer = system.findtext(f"{_NS}Computer") or ""
+        data = {field.get("Name", ""): field.text or "" for field in element.iter(f"{_NS}Data")}
         return _Event(
             number=int(number or ""),
-            kind=system.findtext(f"{_NS}EventID") or "",
+            kind=kind,
             time=read_time(created.get("SystemTime") if created is not None else ""),
-            computer=system.findtext(f"{_NS}Computer") or "",
-            data={
-                field.get("Name", ""): field.text or ""
-                for field in element.iter(f"{_NS}Data")
-            },
-        )  # fmt: skip
+            computer=computer,
+            state=data.get("State") if kind == _STATE_CHANGED else None,
+            process=_process(data, int(number or ""), computer) if kind == _PROCESS_START else None,
+        )
+    except KeyError as missing:
+        problem = f"Sysmon record {number}: the field {missing} is missing"
+        raise ImportProblem(f"{path.name}: {problem}") from missing
     except (ValueError, TypeError) as error:
         raise ImportProblem(f"{path.name}: Sysmon record {number}: {error}") from error
 
 
-def _process(path: Path, event: _Event) -> ProcessStart:
-    data = event.data
-    parent_pid = data.get("ParentProcessId")
-    try:
-        logged = data["CommandLine"]
-        return ProcessStart(
-            guid=data["ProcessGuid"],
-            pid=int(data["ProcessId"]),
-            started=datetime.fromisoformat(data["UtcTime"]).replace(tzinfo=UTC),
-            image=data["Image"],
-            command_line=logged.replace("%%", "%"),  # Sysmon doubles every one.
-            parent_guid=None
-            if data["ParentProcessGuid"] == _NO_GUID
-            else data["ParentProcessGuid"],
-            parent_image=data["ParentImage"],
-            record_id=str(event.number),
-            computer=event.computer,
-            command_line_cut=len(logged) > _CUT_LENGTH and logged.endswith("..."),
-            parent_pid=int(parent_pid) if parent_pid else None,
-        )
-    except KeyError as missing:
-        problem = f"Sysmon record {event.number}: the field {missing} is missing"
-        raise ImportProblem(f"{path.name}: {problem}") from missing
-    except ValueError as error:
-        raise ImportProblem(f"{path.name}: Sysmon record {event.number}: {error}") from error
+def _process(data: dict[str, str], number: int, computer: str) -> ProcessStart:
+    parent_guid, parent_pid = data["ParentProcessGuid"], data.get("ParentProcessId")
+    logged = data["CommandLine"]
+    return ProcessStart(
+        guid=data["ProcessGuid"],
+        pid=int(data["ProcessId"]),
+        started=datetime.fromisoformat(data["UtcTime"]).replace(tzinfo=UTC),
+        image=data["Image"],
+        command_line=logged.replace("%%", "%"),  # Sysmon doubles every one.
+        parent_guid=None if parent_guid == _NO_GUID else parent_guid,
+        parent_image=data["ParentImage"],
+        record_id=str(number),
+        computer=computer,
+        command_line_cut=len(logged) > _CUT_LENGTH and logged.endswith("..."),
+        parent_pid=int(parent_pid) if parent_pid else None,
+    )
 
 
 def _gaps(ordered: list[_Event]) -> list[Gap]:
@@ -133,7 +138,7 @@ def _gaps(ordered: list[_Event]) -> list[Gap]:
             verb = "is" if missing.startswith("1 ") else "are"
             start, end = sorted((before.time, event.time))
             gaps.append(Gap(start, end, f"{missing} {verb} missing"))
-        state = event.data.get("State") if event.kind == _STATE_CHANGED else None
+        state = event.state
         if state == "Stopped" and stopped is None:
             stopped = event.time
         elif state == "Started" and stopped is not None:

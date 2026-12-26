@@ -166,6 +166,8 @@ def approved_by(action: AgentAction) -> str:
 def approval(finding: Finding) -> str:
     """Who approved it? For findings without a recorded action."""
     found = finding.match
+    if found.link is Link.NO_AGENT and finding.verdict is Verdict.REVIEW:
+        return "Does not apply. This is the agent itself, not one action."
     if found.link is Link.NO_AGENT:
         return "Does not apply. No action of the agent is involved."
     if found.agent_child is None or finding.verdict is Verdict.NOT_EXPLAINED:

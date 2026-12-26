@@ -77,7 +77,8 @@ Askance checks these in order, and the first one that fits decides:
 |---|---|
 | A needed file is missing | Not explained |
 | The flagged process is not clearly in the Sysmon log, or the alert names another program | Not explained |
-| The trail does not reach the agent, or the flagged program is the agent itself | Not explained |
+| The flagged program is the agent itself, and a recorded action clearly fits a program it started | Agent action, needs review |
+| The trail does not reach the agent, or the flagged program only has the agent's name | Not explained |
 | No recorded action fits, but the program is a known helper | Agent action, needs review |
 | No recorded action fits, and the telemetry has a gap or does not cover that time | Not explained |
 | No recorded action fits, and the telemetry covers that time | Possible hijack |
@@ -356,8 +357,9 @@ made-up parts. Only a test with a real alert can show that.
 9. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
    a program. Such an action has no process, which is not suspicious.
 10. Does a real alert also list the agent itself, or the programs that started it, as processes?
-    Today Askance judges every listed process, and for the agent itself it says Not explained.
-    Then the whole alert would be Not explained, even if a person approved the action.
+    Askance judges every listed process, and the most cautious verdict counts. With the agent in
+    the list, an alert can be needs review at best. With the terminal in the list, it is Not
+    explained, even if a person approved the action.
 11. Do Defender and Sysmon agree about the parent and the command line of ordinary programs? If
     not, harmless alerts would come out as Not explained. Defender may also cut long command lines.
 

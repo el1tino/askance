@@ -835,6 +835,38 @@ def _(s: Scene) -> None:
     s.flag(s.agent().action(command, 900, tool="PowerShell", tool_input=512).program)
 
 
+AGENT_ITSELF = "Alerts about the agent itself"
+
+
+@case(AGENT_ITSELF, REVIEW, "The agent itself", "Its records show commands that it started.")
+def _(s: Scene) -> None:
+    agent = s.agent()
+    agent.action("npm test", 900)
+    s.flag(agent.process)
+
+
+@case(
+    AGENT_ITSELF, NOT_EXPLAINED, "Only the name of the agent",
+    "Another program is called claude.exe too. The real agent works at the same time.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    s.agent().action("npm test", 900)
+    fake = s.start(r"C:\Users\dev\Downloads\claude.exe", "claude.exe", at=700)
+    s.start(NODE, "node x.js", at=950, parent=fake)
+    s.flag(fake)
+
+
+@case(
+    AGENT_ITSELF, NOT_EXPLAINED, "Copies a command of the agent",
+    "A second claude.exe starts the same command while the real agent runs it.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    shell = s.agent().action("npm test", 900, lasts=60).program
+    fake = s.start(r"C:\Users\dev\Downloads\claude.exe", "claude.exe", at=700)
+    s.start(shell.image, shell.line, at=910, parent=fake)
+    s.flag(fake)
+
+
 SEVERAL = "Alerts about several processes"
 
 
@@ -849,6 +881,13 @@ def _(s: Scene) -> None:
     agent = s.agent()
     s.flag(agent.action("npm test", 900).program)
     s.flag(agent.hook("bash -c 'node a.js'", 950, on="PostToolUse"))
+
+
+@case(SEVERAL, REVIEW, "One explained, one is the agent", "Defender lists the agent as well.")
+def _(s: Scene) -> None:
+    agent = s.agent()
+    s.flag(agent.action("npm test", 900).program)
+    s.flag(agent.process)
 
 
 @case(SEVERAL, NOT_EXPLAINED, "Process without an ID", "The alert leaves it out for one of two.")

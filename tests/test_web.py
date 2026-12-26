@@ -404,3 +404,15 @@ def test_the_page_shows_what_defender_says_if_it_differs(show: Open) -> None:
 
     scene.flagged = [(program, {})]
     assert "Defender shows another" not in show(scene).get("/alerts/1").text
+
+
+def test_the_page_says_how_many_files_there_were(tmp_path: Path) -> None:
+    alerts = json.loads(demo.FILES[Source.ALERT].read_text("utf-8"))["value"]
+    paths = [tmp_path / "1.json", tmp_path / "2.json"]
+    for path, alert in zip(paths, alerts, strict=False):
+        path.write_text(json.dumps(alert), "utf-8")
+    client = TestClient(
+        create_app(read_evidence({Source.ALERT: paths}), demo.AGENT, PASSWORD), HOME
+    )
+    assert sign_in(client) == 303
+    assert "alert (2 files)" in re.sub(r"<[^>]*>", "", client.get("/alerts/1").text)

@@ -420,3 +420,44 @@ def test_files_of_another_computer_are_named_as_the_reason(judge: Judge) -> None
     }
     [finding] = judge(scene).findings
     assert finding.missing == ("The sysmon file has no records from laptop-7.example.com.",)
+
+
+def test_the_agent_itself_needs_a_person(judge: Judge) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    agent.action("npm test", 900)
+    scene.flag(agent.process)
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.REVIEW
+    assert finding.reasons[0] == "The flagged program is the agent itself, started by explorer.exe."
+    assert "Action toolu_" in finding.reasons[1]
+    assert finding.missing == ()
+
+
+@pytest.mark.parametrize("source", [Source.TELEMETRY, Source.SYSMON])
+def test_the_agent_itself_without_a_needed_file_is_not_explained(
+    judge: Judge, source: Source
+) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    agent.action("npm test", 900)
+    scene.flag(agent.process)
+    scene.left_out.add(source)
+    scene.protected.discard(source)
+    assert judge(scene).verdict is Verdict.NOT_EXPLAINED
+
+
+def test_an_agent_that_did_nothing_could_be_any_program(judge: Judge) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().process)
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.NOT_EXPLAINED
+    assert "nothing shows that it is really the agent" in finding.missing[0]
+
+
+def test_a_contradiction_about_the_agent_itself_is_not_explained(judge: Judge) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    agent.action("npm test", 900)
+    scene.flag(agent.process, parentProcessImageFile=EVIL)
+    assert judge(scene).verdict is Verdict.NOT_EXPLAINED
