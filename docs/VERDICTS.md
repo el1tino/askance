@@ -11,7 +11,7 @@ The full table is [below](#all-cases). It lists every case, including the misses
 | Test | What is real | Result |
 |---|---|---|
 | 92 labelled cases | Nothing. All files are made up | 88 right (95.7%), no wrong Explained |
-| 3,600 random scenes with a known truth | Nothing. All files are made up | No wrong Explained, 660 right Explained |
+| 3,600 random scenes with a known truth | Nothing. All files are made up | No wrong Explained, 725 right Explained |
 | 61 verdicts on three fresh Windows machines | Windows, shells, processes and Sysmon records | 61 right in the final version. One earlier run got 60 |
 
 Each labelled case acts out a scene on a made-up PC, writes the files that would come out of
