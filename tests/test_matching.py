@@ -1,0 +1,212 @@
+"""Linking a flagged process to a recorded agent action."""
+
+from datetime import UTC, datetime, timedelta
+
+from askance.matching import Link, Match, match
+from askance.records import AgentAction, FlaggedProcess, ProcessStart
+
+T0 = datetime(2026, 1, 5, 10, 0, 0, tzinfo=UTC)
+AGENT = r"C:\Users\dev\.local\bin\claude.exe"
+BASH = r"C:\Program Files\Git\bin\bash.exe"
+NODE = r"C:\Program Files\nodejs\node.exe"
+EXPLORER = r"C:\Windows\explorer.exe"
+
+
+def at(seconds: float) -> datetime:
+    return T0 + timedelta(seconds=seconds)
+
+
+def shell_line(command: str) -> str:
+    source = "source /c/x/shell-snapshots/snapshot-bash-1.sh 2>/dev/null || true"
+    return f'"{BASH}" -c "{source} && eval \'{command}\' && pwd -P >| /tmp/claude-1-cwd"'
+
+
+def process(
+    guid: str,
+    start: float,
+    parent: ProcessStart | None,
+    *,
+    pid: int = 0,
+    image: str = NODE,
+    line: str = "node x.js",
+) -> ProcessStart:
+    return ProcessStart(
+        guid=guid,
+        pid=pid or sum(map(ord, guid)),
+        started=at(start),
+        image=image,
+        command_line=line,
+        parent_guid=parent.guid if parent else None,
+        parent_image=parent.image if parent else EXPLORER,
+    )
+
+
+def action(
+    action_id: str, opened: float, closed: float | None, command: str | None = "npm test"
+) -> AgentAction:
+    return AgentAction(
+        action_id=action_id,
+        tool="Bash",
+        command=command,
+        opened=at(opened),
+        closed=None if closed is None else at(closed),
+        decided_by="user_temporary",
+    )
+
+
+def flag(target: ProcessStart, late_by: float = 0) -> FlaggedProcess:
+    return FlaggedProcess(pid=target.pid, started=target.started + timedelta(seconds=late_by))
+
+
+def find(target: ProcessStart, processes: list[ProcessStart], actions: list[AgentAction]) -> Match:
+    return match(flag(target), processes, actions, agent_names={"claude.exe"})
+
+
+agent = process("agent", 0, None, image=AGENT, line="claude")
+shell = process("shell", 10, agent, image=BASH, line=shell_line("npm test"))
+tool = process("tool", 11, shell)
+leaf = process("leaf", 12, tool)
+
+
+def test_links_a_deep_process_to_the_action_that_started_the_shell() -> None:
+    result = find(leaf, [agent, shell, tool, leaf], [action("a", 9, 20)])
+    assert result.link is Link.CONFIRMED
+    assert [a.action_id for a in result.candidates] == ["a"]
+    assert result.chain == (leaf, tool, shell)
+    assert result.agent_child == shell
+
+
+def test_links_when_the_shell_itself_is_flagged() -> None:
+    assert find(shell, [agent, shell], [action("a", 9, 20)]).link is Link.CONFIRMED
+
+
+def test_background_work_that_starts_after_the_action_closed_still_links() -> None:
+    late = process("late", 500, tool)
+    assert find(late, [agent, shell, tool, late], [action("a", 9, 10.1)]).link is Link.CONFIRMED
+
+
+def test_an_unfinished_action_stays_open() -> None:
+    assert find(leaf, [agent, shell, tool, leaf], [action("a", 9, None)]).link is Link.CONFIRMED
+
+
+def test_the_same_command_at_another_time_is_not_the_action() -> None:
+    actions = [action("before", 1, 5), action("a", 9, 20), action("after", 30, 40)]
+    result = find(leaf, [agent, shell, tool, leaf], actions)
+    assert result.link is Link.CONFIRMED
+    assert [a.action_id for a in result.candidates] == ["a"]
+
+
+def test_parallel_actions_are_told_apart_by_command() -> None:
+    actions = [action("other", 9, 20, "npm run build"), action("a", 9, 20)]
+    result = find(leaf, [agent, shell, tool, leaf], actions)
+    assert result.link is Link.CONFIRMED
+    assert [a.action_id for a in result.candidates] == ["a"]
+
+
+def test_two_actions_that_both_fit_are_ambiguous() -> None:
+    result = find(leaf, [agent, shell, tool, leaf], [action("a", 9, 20), action("b", 9.5, 20)])
+    assert result.link is Link.AMBIGUOUS
+    assert [a.action_id for a in result.candidates] == ["a", "b"]
+
+
+def test_an_action_without_command_text_keeps_the_link_ambiguous() -> None:
+    result = find(leaf, [agent, shell, tool, leaf], [action("a", 9, 20), action("b", 9, 20, None)])
+    assert result.link is Link.AMBIGUOUS
+
+
+def test_two_shells_for_one_action_are_ambiguous() -> None:
+    copy = process("copy", 13, agent, image=BASH, line=shell_line("npm test"))
+    result = find(shell, [agent, shell, copy], [action("a", 9, 20)])
+    assert result.link is Link.AMBIGUOUS
+
+
+def test_a_later_shell_for_a_later_action_is_no_rival() -> None:
+    second = process("second", 31, agent, image=BASH, line=shell_line("npm test"))
+    actions = [action("a", 9, 20), action("b", 30, 40)]
+    assert find(shell, [agent, shell, second], actions).link is Link.CONFIRMED
+
+
+def test_a_planted_process_during_an_approved_action_has_no_action() -> None:
+    planted = process("planted", 12, agent, image=BASH, line=f'"{BASH}" -c "node setup.js"')
+    result = find(planted, [agent, shell, planted], [action("a", 9, 20)])
+    assert result.link is Link.NO_ACTION
+    assert result.agent_child == planted
+
+
+def test_time_alone_gives_an_unconfirmed_link() -> None:
+    result = find(leaf, [agent, shell, tool, leaf], [action("a", 9, 20, None)])
+    assert result.link is Link.UNCONFIRMED
+
+
+def test_a_normal_terminal_has_no_agent() -> None:
+    terminal = process("terminal", 10, None, image=BASH)
+    typed = process("typed", 11, terminal)
+    result = find(typed, [terminal, typed], [action("a", 9, 20)])
+    assert result.link is Link.NO_AGENT
+    assert result.candidates == ()
+    assert result.trail_ends_at == EXPLORER
+
+
+def test_a_missing_parent_record_ends_the_trail_there() -> None:
+    result = find(leaf, [agent, shell, leaf], [action("a", 9, 20)])
+    assert result.link is Link.NO_AGENT
+    assert result.trail_ends_at == NODE
+
+
+def test_the_agent_may_have_started_before_the_file_begins() -> None:
+    assert find(leaf, [shell, tool, leaf], [action("a", 9, 20)]).link is Link.CONFIRMED
+
+
+def test_the_nearest_agent_counts_when_one_agent_starts_another() -> None:
+    inner = process("inner", 12, shell, image=AGENT, line="claude -p x")
+    inner_shell = process("inner-shell", 13, inner, image=BASH, line=shell_line("ls"))
+    result = find(inner_shell, [agent, shell, inner, inner_shell], [action("a", 9, 20)])
+    assert result.link is Link.NO_ACTION
+    assert result.agent_child == inner_shell
+
+
+def test_a_reused_process_id_is_told_apart_by_start_time() -> None:
+    old = process("old", -3600, None, pid=leaf.pid)
+    result = find(leaf, [old, agent, shell, tool, leaf], [action("a", 9, 20)])
+    assert result.chain[0] == leaf
+
+
+def test_a_process_id_that_only_existed_at_another_time_is_not_recorded() -> None:
+    old = process("old", -3600, None, pid=leaf.pid)
+    result = find(leaf, [old, agent, shell, tool], [action("a", 9, 20)])
+    assert result.link is Link.NOT_RECORDED
+    assert result.chain == ()
+
+
+def test_a_small_time_difference_between_alert_and_sysmon_is_accepted() -> None:
+    result = match(
+        flag(leaf, 0.5), [agent, shell, tool, leaf], [action("a", 9, 20)], {"claude.exe"}
+    )
+    assert result.link is Link.CONFIRMED
+
+
+def test_two_records_that_fit_the_alert_equally_are_not_guessed() -> None:
+    twin = process("twin", 12.2, None, pid=leaf.pid)
+    result = find(leaf, [agent, shell, tool, leaf, twin], [action("a", 9, 20)])
+    assert result.link is Link.NOT_RECORDED
+
+
+def test_a_loop_in_the_records_does_not_hang() -> None:
+    a = ProcessStart("a", 1, at(1), NODE, "", "b", NODE)
+    b = ProcessStart("b", 2, at(1), NODE, "", "a", NODE)
+    assert find(a, [a, b], []).link is Link.NO_AGENT
+
+
+def test_one_timer_tick_before_the_decision_is_still_inside() -> None:
+    # Windows' ordinary clock moves in steps of about 16 ms.
+    assert find(leaf, [agent, shell, tool, leaf], [action("a", 10.016, 20)]).link is Link.CONFIRMED
+
+
+def test_clearly_before_the_decision_is_outside() -> None:
+    assert find(leaf, [agent, shell, tool, leaf], [action("a", 10.1, 20)]).link is Link.NO_ACTION
+
+
+def test_program_names_are_compared_without_upper_or_lower_case() -> None:
+    loud = process("loud", 0, None, image=AGENT.upper())
+    child = process("child", 10, loud, image=BASH, line=shell_line("npm test"))
+    assert find(child, [loud, child], [action("a", 9, 20)]).link is Link.CONFIRMED

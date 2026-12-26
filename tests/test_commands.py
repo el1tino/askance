@@ -1,0 +1,124 @@
+"""Comparing a recorded command with the command line Windows saw."""
+
+import base64
+from subprocess import list2cmdline
+
+import pytest
+
+from askance.commands import Text, compare, split_command_line
+
+BASH = r"C:\Program Files\Git\bin\bash.exe"
+POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+SOURCE = "source /c/Users/dev/.claude/shell-snapshots/snapshot-bash-abc123.sh 2>/dev/null || true"
+SHOPT = r"\builtin shopt -u extglob failglob 2>/dev/null || true"
+TAIL = "pwd -P >| /tmp/claude-1a2b-cwd"
+
+
+def bash_line(script: str) -> str:
+    # list2cmdline is Python's own version of the Windows quoting rules.
+    return list2cmdline([BASH, "-c", script])
+
+
+def wrapped(quoted_command: str) -> str:
+    return bash_line(f"{SOURCE} && {SHOPT} && eval '{quoted_command}' && {TAIL}")
+
+
+# The examples from Microsoft's page on how C programs split their command line.
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        (r'"a b c" d e', ["a b c", "d", "e"]),
+        (r'"ab\"c" "\\" d', ['ab"c', "\\", "d"]),
+        (r'a\\\b d"e f"g h', [r"a\\\b", "de fg", "h"]),
+        (r"a\\\"b c d", [r"a\"b", "c", "d"]),
+        (r'a\\\\"b c" d e', [r"a\\b c", "d", "e"]),
+        (r'a"b"" c d', ['ab" c d']),
+    ],
+)
+def test_splits_a_command_line_like_windows_does(line: str, expected: list[str]) -> None:
+    assert split_command_line(r'"C:\my tools\x.exe" ' + line) == [r"C:\my tools\x.exe", *expected]
+
+
+def test_same_command_inside_the_bash_wrapper() -> None:
+    assert compare("npm test", BASH, wrapped("npm test")) is Text.SAME
+
+
+def test_quotes_backslashes_and_line_breaks_survive_the_wrapper() -> None:
+    command = "NAME='dev'\necho \"C:\\temp $NAME\" | cat"
+    line = wrapped(command.replace("'", "'\"'\"'"))
+    assert compare(command, BASH, line) is Text.SAME
+
+
+def test_windows_line_endings_do_not_matter() -> None:
+    assert compare("echo a\r\necho b", BASH, wrapped("echo a\necho b")) is Text.SAME
+
+
+def test_another_command_is_different() -> None:
+    assert compare("npm test", BASH, wrapped("npm publish")) is Text.DIFFERENT
+
+
+def test_a_longer_command_that_contains_the_recorded_one_is_different() -> None:
+    assert compare("npm test", BASH, wrapped("npm test; whoami")) is Text.DIFFERENT
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        f"whoami && {SOURCE} && eval 'npm test' && {TAIL}",
+        f"{SOURCE} && whoami && eval 'npm test' && {TAIL}",
+        f"{SOURCE} && eval 'npm test' && {TAIL} && whoami",
+        f"{SOURCE} && eval 'npm test' ; whoami && {TAIL}",
+        f"{SOURCE} && eval 'npm test'\"$(whoami)\" && {TAIL}",
+        "source /tmp/evil.sh 2>/dev/null || true && eval 'npm test' && " + TAIL,
+        f"{SOURCE} && eval 'npm test' && pwd -P >| /tmp/$(whoami)-cwd",
+        "npm test",
+    ],
+)
+def test_an_unfamiliar_wrapper_around_the_command_is_never_the_same(script: str) -> None:
+    assert compare("npm test", BASH, bash_line(script)) is Text.UNKNOWN
+
+
+def test_an_unfamiliar_wrapper_without_the_command_is_different() -> None:
+    assert compare("npm test", BASH, bash_line("node .claude/setup.js")) is Text.DIFFERENT
+
+
+def test_part_of_a_word_does_not_count_as_the_command() -> None:
+    assert compare("ls", BASH, bash_line("node tools/false.js")) is Text.DIFFERENT
+
+
+def test_extra_arguments_after_the_script_are_not_familiar() -> None:
+    assert compare("npm test", BASH, wrapped("npm test") + " extra") is Text.UNKNOWN
+
+
+def test_the_wrapper_counts_only_when_the_program_is_that_shell() -> None:
+    line = wrapped("npm test")
+    assert compare("npm test", r"C:\temp\other.exe", line) is Text.UNKNOWN
+
+
+def test_same_powershell_command() -> None:
+    line = f'"{POWERSHELL}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Date"'
+    assert compare("Get-Date", POWERSHELL, line) is Text.SAME
+
+
+def test_same_powershell_command_in_encoded_form() -> None:
+    encoded = base64.b64encode("Get-Date".encode("utf-16-le")).decode()
+    line = f"powershell.exe -NoProfile -EncodedCommand {encoded}"
+    assert compare("Get-Date", POWERSHELL, line) is Text.SAME
+
+
+@pytest.mark.parametrize("encoded", ["%%%", "QQ==", "AA"])
+def test_broken_encoded_powershell_is_different(encoded: str) -> None:
+    assert (
+        compare("Get-Date", POWERSHELL, f"powershell.exe -EncodedCommand {encoded}")
+        is Text.DIFFERENT
+    )
+
+
+def test_an_unexpected_powershell_option_is_not_familiar() -> None:
+    line = r'powershell.exe -PSConsoleFile C:\temp\x.psc1 -Command "Get-Date"'
+    assert compare("Get-Date", POWERSHELL, line) is Text.UNKNOWN
+
+
+@pytest.mark.parametrize("recorded", [None, "", "  "])
+def test_without_a_recorded_command_nothing_can_be_compared(recorded: str | None) -> None:
+    assert compare(recorded, BASH, wrapped("npm test")) is Text.UNKNOWN

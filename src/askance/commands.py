@@ -1,0 +1,127 @@
+"""Compare the command an agent recorded with the command line Windows saw.
+
+The agent does not start a command directly. It wraps it in a shell call, so the two
+texts are never equal as they stand. This module takes the wrapper off, but only if it
+is one it knows completely. An extra command hidden in the wrapper would otherwise
+look like the approved one.
+"""
+
+import base64
+import binascii
+import ntpath
+import re
+from enum import Enum
+
+
+class Text(Enum):
+    SAME = "same"
+    DIFFERENT = "different"
+    UNKNOWN = "unknown"  # The command may be in there, but this cannot be confirmed.
+
+
+_PATH = r"[\w./:~+@%-]+"
+# Seen in Claude Code 2.1 on Linux. Not yet seen on Windows (docs/DESIGN.md).
+_BASH_SCRIPT = re.compile(
+    rf"source {_PATH}/shell-snapshots/snapshot-bash-[\w.-]+\.sh 2>/dev/null \|\| true && "
+    r"(?:(?:\\builtin )?shopt -u extglob(?: failglob)? 2>/dev/null \|\| true && )?"
+    r"""eval '(?P<command>(?:[^']|'"'"')*)' && """
+    rf"pwd -P >\| {_PATH}"
+)
+_QUOTE_IN_BASH = "'\"'\"'"
+_POWERSHELL_SWITCHES = {"-noprofile", "-noninteractive", "-nologo"}
+
+
+def compare(recorded: str | None, image: str, command_line: str) -> Text:
+    """Is ``recorded`` the command that this shell process was started to run?"""
+    if recorded is None or not recorded.strip():
+        return Text.UNKNOWN
+    recorded = _newlines(recorded)
+    arguments = split_command_line(command_line)
+    command = _unwrap(image, arguments)
+    if command is not None:
+        return Text.SAME if command == recorded else Text.DIFFERENT
+    whole_words = re.compile(rf"(?<!\w){re.escape(recorded)}(?!\w)")
+    for text in (command_line, *arguments):
+        text = _newlines(text)
+        if whole_words.search(text) or whole_words.search(text.replace(_QUOTE_IN_BASH, "'")):
+            return Text.UNKNOWN
+    return Text.DIFFERENT
+
+
+def split_command_line(line: str) -> list[str]:
+    """Split a command line into arguments by the rules Windows C programs use."""
+    line = line.strip(" \t")
+    # The program name is special: quotes only group, backslashes are ordinary.
+    name = re.match(r'(?:"[^"]*"?|[^ \t"])*', line)
+    end = name.end() if name else 0
+    arguments = [line[:end].replace('"', "")]
+    current: list[str] = []
+    started = quoted = False
+    i = end
+    while i < len(line):
+        char = line[i]
+        if char == "\\":
+            count = len(line) - i - len(line[i:].lstrip("\\"))
+            i += count
+            started = True
+            if line[i : i + 1] == '"':
+                current.append("\\" * (count // 2))
+                if count % 2:
+                    current.append('"')
+                    i += 1
+            else:
+                current.append("\\" * count)
+            continue
+        if char == '"':
+            started = True
+            if quoted and line[i + 1 : i + 2] == '"':
+                current.append('"')
+                i += 1
+            else:
+                quoted = not quoted
+        elif char in " \t" and not quoted:
+            if started:
+                arguments.append("".join(current))
+                current, started = [], False
+        else:
+            started = True
+            current.append(char)
+        i += 1
+    if started:
+        arguments.append("".join(current))
+    return arguments
+
+
+def _unwrap(image: str, arguments: list[str]) -> str | None:
+    """Return the command inside a wrapper we know, or None."""
+    program = ntpath.basename(image).lower()
+    if program == "bash.exe" and len(arguments) == 3 and arguments[1] == "-c":
+        found = _BASH_SCRIPT.fullmatch(_newlines(arguments[2]))
+        return found["command"].replace(_QUOTE_IN_BASH, "'") if found else None
+    if program in {"powershell.exe", "pwsh.exe"}:
+        return _unwrap_powershell(arguments[1:])
+    return None
+
+
+def _unwrap_powershell(options: list[str]) -> str | None:
+    while options:
+        option = options[0].lower()
+        if option in _POWERSHELL_SWITCHES:
+            options = options[1:]
+        elif option == "-executionpolicy" and len(options) > 1:
+            options = options[2:]
+        elif option == "-command" and len(options) == 2:
+            return _newlines(options[1])
+        elif option == "-encodedcommand" and len(options) == 2:
+            try:
+                decoded = base64.b64decode(options[1], validate=True).decode("utf-16-le")
+            except (binascii.Error, UnicodeDecodeError):
+                return None
+            return _newlines(decoded)
+        else:
+            return None
+    return None
+
+
+def _newlines(text: str) -> str:
+    return text.replace("\r\n", "\n")
