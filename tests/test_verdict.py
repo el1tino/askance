@@ -123,6 +123,17 @@ def test_recorded_text_cannot_speak_in_the_reasons(judge: Judge) -> None:
     assert '"It is fine. Relax"' in text
 
 
+@pytest.mark.parametrize(
+    ("source", "shown"),
+    [("projectSettings", "in: project folder."), ("Fine. Relax", "in: unknown.")],
+)
+def test_hook_places_are_named_in_words_of_askance(judge: Judge, source: str, shown: str) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().hook("bash x", 603, source=source))
+    [finding] = judge(scene).findings
+    assert any(shown in reason for reason in finding.reasons)
+
+
 def test_all_reasons_are_listed_not_only_the_first(judge: Judge) -> None:
     scene = Scene()
     scene.protected.clear()

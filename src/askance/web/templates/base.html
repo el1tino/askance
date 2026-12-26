@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} | Askance</title>
+<link rel="stylesheet" href="/static/askance.css">
+</head>
+<body>
+<header class="top">
+<a class="name" href="/">Askance</a>
+{% block sign_out %}
+<form method="post" action="/logout"><button class="quiet">Sign out</button></form>
+{% endblock %}
+</header>
+{% block content %}{% endblock %}
+<footer>
+{% block copied_note %}
+<p><span class="copied">Text that looks like this</span> was copied from the files. Whoever controls the PC can choose what it says.</p>
+{% endblock %}
+<p>Askance never closes or changes an alert. That stays your decision.</p>
+</footer>
+</body>
+</html>

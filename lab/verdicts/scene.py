@@ -139,7 +139,7 @@ class Scene:
 
     def save(self, folder: Path) -> dict[Source, Path]:
         texts = {
-            Source.ALERT: ("alert.json", self._alert()),
+            Source.ALERT: ("alert.json", self.alert()),
             Source.TELEMETRY: ("telemetry.jsonl", self._telemetry()),
             Source.SYSMON: ("sysmon.xml", self._sysmon()),
             Source.HOOKS: ("hooks.jsonl", self._hooks()),
@@ -156,10 +156,10 @@ class Scene:
         back = sum(seconds for when, seconds in self.clock_changes if at >= when)
         return START + timedelta(seconds=at - back)
 
-    def _stamp(self, at: float) -> str:
+    def stamp(self, at: float) -> str:
         return self._time(at).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
-    def _alert(self) -> str:
+    def alert(self) -> str:
         evidence: list[dict[str, Any]] = [
             {"@odata.type": f"{GRAPH}deviceEvidence", "deviceDnsName": "dev-pc.example.com"}
         ]
@@ -169,7 +169,7 @@ class Scene:
                 {
                     "@odata.type": f"{GRAPH}processEvidence",
                     "processId": program.pid,
-                    "processCreationDateTime": self._stamp(program.at),
+                    "processCreationDateTime": self.stamp(program.at),
                     "processCommandLine": program.line,
                     "imageFile": {"fileName": name, "filePath": folder},
                 }
@@ -179,7 +179,7 @@ class Scene:
             "id": "made-up-alert",
             "title": "Suspicious PowerShell command line",
             "severity": "medium",
-            "createdDateTime": self._stamp(HOUR),
+            "createdDateTime": self.stamp(HOUR),
             "evidence": evidence,
         } | self.alert_details
         return json.dumps(alert, indent=2)
@@ -216,7 +216,7 @@ class Scene:
             )
             lines.append(
                 f"<Event xmlns='{EVENT}'><System><Provider Name='Microsoft-Windows-Sysmon'/>"
-                f"<EventID>{kind}</EventID><TimeCreated SystemTime='{self._stamp(at)}'/>"
+                f"<EventID>{kind}</EventID><TimeCreated SystemTime='{self.stamp(at)}'/>"
                 f"<EventRecordID>{number}</EventRecordID><Computer>{computer}</Computer></System>"
                 f"<EventData>{fields}</EventData></Event>"
             )
@@ -241,7 +241,7 @@ class Scene:
         session = agent.session if event.at < agent.cleared_at else f"{agent.session}-cleared"
         texts = {
             "event.name": event.name,
-            "event.timestamp": self._stamp(event.at),
+            "event.timestamp": self.stamp(event.at),
             "session.id": session,
         } | event.details
         attributes: list[dict[str, Any]] = [

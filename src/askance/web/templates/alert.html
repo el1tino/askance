@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% from "macros.html" import recorded, copied, short, times %}
+{% set alert = judgement.alert %}
+{% block title %}{{ judgement.verdict.value }}{% endblock %}
+{% block content %}
+<main class="{{ judgement.verdict.name | lower }}">
+<div class="banner">
+<p class="back"><a href="/">All alerts</a></p>
+<h1>{{ judgement.verdict.value }}</h1>
+<p>{{ view.meaning(judgement) }}</p>
+</div>
+
+<dl class="facts">
+<div><dt>Alert</dt><dd>{{ short(alert.title) }}</dd></div>
+<div><dt>Defender's ID</dt><dd>{{ short(alert.alert_id) }}</dd></div>
+<div><dt>Severity in Defender</dt><dd>{{ short(alert.severity) }}</dd></div>
+</dl>
+{% if alert.alert_id in stories %}
+<p class="story"><strong>What really happened:</strong> {{ stories[alert.alert_id] }} Askance does not know this.</p>
+{% endif %}
+
+{% if judgement.reasons %}
+<section>
+<h2>Problems with the alert</h2>
+<ul>
+{% for reason in judgement.reasons %}
+<li>{{ recorded(reason) }}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+
+{% for finding in judgement.findings %}
+{% set found = finding.match %}
+<div class="{{ finding.verdict.name | lower }}">
+{% if judgement.findings | length > 1 %}
+<h2 class="process">Process {{ loop.index }} of {{ judgement.findings | length }}: {{ finding.verdict.value }}</h2>
+{% endif %}
+
+<section class="why">
+<h2>Why</h2>
+<ul>
+{% for reason in finding.reasons %}
+<li>{{ recorded(reason) }}</li>
+{% endfor %}
+</ul>
+{% if finding.missing %}
+<h3>What is missing</h3>
+<ul>
+{% for item in finding.missing %}
+<li>{{ recorded(item) }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</section>
+
+<section>
+<h2>Two accounts of what happened</h2>
+<div class="accounts">
+<div class="heads" aria-hidden="true">
+<p>The agent <span>Telemetry and hook records</span></p>
+<p>Windows <span>Sysmon log</span></p>
+</div>
+<ol>
+{% for row in view.timeline(finding, alert, evidence) %}
+<li class="{{ "link-" ~ row.link | replace(" ", "-") if row.link else "" }}{{ " flagged" if row.flagged else "" }}">
+{% if row.time %}
+<time datetime="{{ row.time.isoformat() }}">{{ row.time | clock }}</time>
+{% else %}
+<span class="earlier">Earlier</span>
+{% endif %}
+{% if row.agent %}
+<p class="agent"><span class="who">The agent: </span>{{ recorded(row.agent) }}</p>
+{% endif %}
+{% if row.windows %}
+<p class="windows"><span class="who">Windows: </span>{{ recorded(row.windows) }}{% if row.flagged %} <strong>Flagged</strong>{% endif %}</p>
+{% endif %}
+{% if row.note %}
+<p class="note">{{ row.note }}</p>
+{% endif %}
+</li>
+{% endfor %}
+</ol>
+</div>
+<p class="facts">Times are UTC. The flagged process started on {{ finding.flagged.started.date().isoformat() }}.</p>
+</section>
+
+<section>
+<h2>Who approved it</h2>
+{% for action in found.candidates %}
+<p class="answer">{{ view.approved_by(action) }}</p>
+<dl class="action">
+<div><dt>Action</dt><dd>{{ short(action.action_id) }} with the tool {{ short(action.tool) }}</dd></div>
+<div><dt>Decision</dt><dd>{% if action.opened %}{{ times(action.opened) }}{% else %}Not recorded{% endif %}{% if action.decided_by %}, recorded as {{ short(action.decided_by) }}{% endif %}</dd></div>
+<div><dt>Finished</dt><dd>{% if action.closed %}{{ times(action.closed) }}{% else %}Not recorded{% endif %}</dd></div>
+<div><dt>Command</dt><dd>{{ copied(action.command) }}</dd></div>
+</dl>
+{% else %}
+<p class="answer">{{ view.approval(finding) }}</p>
+{% endfor %}
+{% if found.link.value == "unconfirmed" %}
+<h3>Compare both texts</h3>
+<p>The command above is what the agent recorded. This is what Windows started:</p>
+{{ copied(found.agent_child.command_line) }}
+{% endif %}
+</section>
+
+<section>
+<h2>Process chain</h2>
+<ol class="chain">
+{% for step in view.trail(finding, evidence) %}
+<li class="depth-{{ [loop.index0, 6] | min }}">
+<p>{{ short(step.name) }}{% if step.role %} <strong>{{ step.role }}</strong>{% endif %}</p>
+{% if step.process %}
+<p class="facts">Process {{ step.process.pid }}, started {{ times(step.process.started) }}, Sysmon record {{ short(step.process.record_id) }}</p>
+<p class="path">{{ short(step.process.image) }}</p>
+{{ copied(step.process.command_line) }}
+{% endif %}
+</li>
+{% else %}
+<li class="depth-0">
+<p>The Sysmon log does not clearly show the flagged process. Defender says:</p>
+<p class="facts">Process {{ finding.flagged.pid }}, started {{ times(finding.flagged.started) }}</p>
+{{ copied(finding.flagged.command_line) }}
+</li>
+{% endfor %}
+</ol>
+</section>
+</div>
+{% endfor %}
+
+<section>
+<h2>Evidence quality</h2>
+<div class="wide" tabindex="0" role="region" aria-label="Evidence quality">
+<table>
+<thead><tr><th scope="col">File</th><th scope="col">Mark</th><th scope="col">Records</th><th scope="col">Time it covers</th><th scope="col">Gaps</th></tr></thead>
+<tbody>
+{% for source in sources %}
+<tr>
+<th scope="row">{{ source.value }}</th>
+{% if source in files %}
+{% set file = files[source] %}
+<td>{{ "protected" if file.protected else "changeable" }}</td>
+<td>{{ "{:,}".format(file.records) }}</td>
+<td>{% if file.periods %}{{ times(file.periods | map(attribute="start") | min) }} to {{ times(file.periods | map(attribute="end") | max) }}{% else %}No times{% endif %}</td>
+<td>{% for gap in file.gaps %}{{ recorded(gap.show()) }}{% if not loop.last %}<br>{% endif %}{% else %}No gaps found{% endfor %}</td>
+{% else %}
+<td colspan="4">not given{{ ", so the verdict can never be Explained" if source in needed else " (optional)" }}</td>
+{% endif %}
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<p>The person who exported the files says which ones are protected. Askance cannot check that.
+{% if evidence.secrets_removed %}
+{{ "{:,}".format(evidence.secrets_removed) }} secrets were replaced by placeholders.
+{% endif %}
+</p>
+</section>
+</main>
+{% endblock %}

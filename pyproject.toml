@@ -19,14 +19,14 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["lab/matching", "lab/verdicts"]
+pythonpath = ["lab/matching", "lab/verdicts", "lab/demo"]
 addopts = "-ra --strict-markers --strict-config"
 filterwarnings = ["error"]
 
 [tool.mypy]
 strict = true
 files = ["src", "tests", "lab"]
-mypy_path = ["lab/matching", "lab/verdicts"]
+mypy_path = ["lab/matching", "lab/verdicts", "lab/demo"]
 
 [tool.ruff]
 line-length = 100

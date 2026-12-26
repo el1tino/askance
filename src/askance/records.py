@@ -111,7 +111,7 @@ class HookRun:
     started: datetime
     ended: datetime | None
     computer: str | None
-    set_in: tuple[str, ...]  # Where the hooks for this event are configured.
+    set_in: tuple[str, ...]  # Where these hooks are configured, in Askance's words.
 
 
 @dataclass(frozen=True, slots=True)

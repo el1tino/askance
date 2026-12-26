@@ -8,6 +8,7 @@ from collections.abc import Iterator, Sequence
 from importlib.metadata import version
 from pathlib import Path
 
+from askance import demo
 from askance.importers import ImportProblem, read_evidence
 from askance.importers.common import count
 from askance.importers.helpers import read_helpers
@@ -24,33 +25,64 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--version", action="version", version=f"askance {version('askance')}")
     commands = parser.add_subparsers(dest="command", required=True, title="commands")
+    demo_ = commands.add_parser("demo", help="show the web page with four made-up alerts")
+    serve = commands.add_parser("serve", help="show the verdicts on a web page on this PC")
     verdict = commands.add_parser("verdict", help="give a verdict on every alert, with reasons")
-    verdict.add_argument(
-        "--helpers", type=Path, help="administrator's list of known helper programs, as TOML"
-    )
     inspect = commands.add_parser(
         "inspect", help="read exported files and show what is in them, without a verdict"
     )
-    for command in (verdict, inspect):
-        _add_files(command, alert_needed=command is verdict)
+    for command in (serve, verdict, inspect):
+        _add_files(command, alert_needed=command is not inspect)
+    for command in (serve, verdict):
+        command.add_argument(
+            "--helpers", type=Path, help="administrator's list of known helper programs, as TOML"
+        )
+    for command in (demo_, serve):
+        command.add_argument(
+            "--port", type=_port, default=8321, help="port on this PC (default: %(default)s)"
+        )
     options = parser.parse_args(argv)
 
-    given: dict[Source, Path | None] = {source: getattr(options, source.value) for source in Source}
-    files = {source: path for source, path in given.items() if path is not None}
-    if not files:
-        parser.error("no files were given")
-    protected = {Source(name) for name in options.protected}
     try:
-        helpers = read_helpers(options.helpers) if getattr(options, "helpers", None) else ()
-        evidence = read_evidence(files, protected, helpers)
+        if options.command == "demo":
+            evidence, agent, stories = demo.read(), demo.AGENT, demo.STORIES
+        else:
+            evidence, agent, stories = _read(options), options.agent.lower(), None
     except ImportProblem as problem:
         parser.error(str(problem))
+
+    if options.command in ("demo", "serve"):
+        from askance.web.server import serve as run  # Slow to load, so only if needed.
+
+        try:
+            run(evidence, agent, options.port, stories)
+        except OSError as problem:
+            reason = f"port {options.port} cannot be used ({problem.strerror})"
+            parser.error(f"{reason}. Choose another one with --port")
+        return
 
     if isinstance(sys.stdout, io.TextIOWrapper):  # Older Windows consoles lack many letters.
         sys.stdout.reconfigure(errors="backslashreplace")
     show = _verdicts if options.command == "verdict" else _report
-    for line in show(evidence, options.agent.lower()):
+    for line in show(evidence, agent):
         print(line)
+
+
+def _read(options: argparse.Namespace) -> Evidence:
+    given: dict[Source, Path | None] = {source: getattr(options, source.value) for source in Source}
+    files = {source: path for source, path in given.items() if path is not None}
+    if not files:
+        raise ImportProblem("no files were given")
+    protected = {Source(name) for name in options.protected}
+    helpers = read_helpers(options.helpers) if getattr(options, "helpers", None) else ()
+    return read_evidence(files, protected, helpers)
+
+
+def _port(text: str) -> int:
+    port = int(text)
+    if not 0 <= port <= 65535:
+        raise ValueError
+    return port
 
 
 def _add_files(command: argparse.ArgumentParser, *, alert_needed: bool) -> None:

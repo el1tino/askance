@@ -1,0 +1,32 @@
+{# Recorded text. Hidden characters are written as codes and marked. #}
+{% macro recorded(text) -%}
+{%- for piece, hidden in text | pieces -%}
+{%- if hidden %}<b class="hidden">{{ piece }}</b>{% if piece == "\\x0a" %}{{ "\n" }}{% endif %}
+{%- else %}{{ piece }}{% endif -%}
+{%- endfor -%}
+{%- endmacro %}
+
+{# Text copied from a file. It always looks like this, and nothing else does. #}
+{% macro copied(text) %}
+{% if text is none %}
+<p class="absent">Not recorded</p>
+{% elif text | length <= longest %}
+<pre class="copied">{{ recorded(text) }}</pre>
+{% else %}
+<pre class="copied">{{ recorded(text[:longest]) }}</pre>
+<details>
+<summary>This text is cut. Show all {{ "{:,}".format(text | length) }} characters</summary>
+<pre class="copied">{{ recorded(text) }}</pre>
+</details>
+{% endif %}
+{% endmacro %}
+
+{% macro short(text) -%}
+{%- if not text %}Not recorded{% else -%}
+<span class="copied">{{ recorded(text[:200]) }}</span>{% if text | length > 200 %} (cut){% endif %}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro times(time) -%}
+<time datetime="{{ time.isoformat() }}">{{ time | show_time }}</time>
+{%- endmacro %}

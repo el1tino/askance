@@ -21,6 +21,7 @@ from askance.records import (
     Evidence,
     FlaggedProcess,
     Gap,
+    HookRun,
     ProcessStart,
     Source,
     show_time,
@@ -36,7 +37,7 @@ class Verdict(Enum):
 
 
 # If an alert is about several processes, the most cautious verdict counts.
-_CAUTION = [Verdict.EXPLAINED, Verdict.REVIEW, Verdict.NOT_EXPLAINED, Verdict.HIJACK]
+CAUTION = [Verdict.EXPLAINED, Verdict.REVIEW, Verdict.NOT_EXPLAINED, Verdict.HIJACK]
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +80,7 @@ def judge(alert: Alert, evidence: Evidence, agent_names: Collection[str]) -> Jud
     verdicts = [finding.verdict for finding in findings]
     if reasons:
         verdicts.append(Verdict.NOT_EXPLAINED)
-    return Judgement(alert, max(verdicts, key=_CAUTION.index), tuple(reasons), findings)
+    return Judgement(alert, max(verdicts, key=CAUTION.index), tuple(reasons), findings)
 
 
 def _judge_process(
@@ -109,7 +110,7 @@ def _judge_process(
         return finding(Verdict.NOT_EXPLAINED, *_no_agent(found, evidence, agent_names))
 
     if Source.TELEMETRY in evidence.missing:
-        reason = f"The agent started {_program(child)}, but nothing shows what the agent did."
+        reason = f"The agent started {program_name(child)}, but nothing shows what the agent did."
         return finding(Verdict.NOT_EXPLAINED, [reason])
 
     if found.link is Link.NO_ACTION:
@@ -150,7 +151,7 @@ def _not_recorded(flagged: FlaggedProcess, evidence: Evidence) -> tuple[list[str
     if others:
         other = others[0]
         reasons.append(
-            f"The closest record with this process ID is {_program(other)}, "
+            f"The closest record with this process ID is {program_name(other)}, "
             f"started {show_time(other.started)}. Windows uses process IDs again."
         )
     at = flagged.started
@@ -169,16 +170,16 @@ def _no_agent(
     # Its record may be in a gap. Nobody knows when it started, only that it was earlier.
     missing += (
         _show_gap(Source.SYSMON, gap)
-        for gap in _gaps(evidence, Source.SYSMON, None, last.started)
+        for gap in gaps_between(evidence, Source.SYSMON, None, last.started)
         if not gap.wrong_times
     )
     return [
-        f"No link to the agent. The trail ends at {top}, which started {_program(last)}."
+        f"No link to the agent. The trail ends at {top}, which started {program_name(last)}."
     ], missing
 
 
 def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[str], list[str]]:
-    started = f"The agent started {_program(child)} at {show_time(child.started)}"
+    started = f"The agent started {program_name(child)} at {show_time(child.started)}"
     if child.helper is not None:
         reasons = [
             f"{started}. This is the known helper {quote(child.helper)}.",
@@ -191,7 +192,7 @@ def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[s
     holes = list(_holes(evidence, Source.TELEMETRY, child.computer, at, at))
     holes += (
         _show_gap(Source.SYSMON, gap)
-        for gap in _gaps(evidence, Source.SYSMON, at, at)
+        for gap in gaps_between(evidence, Source.SYSMON, at, at)
         if gap.wrong_times
     )
     if holes:
@@ -199,17 +200,11 @@ def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[s
         return Verdict.NOT_EXPLAINED, [reason], holes
 
     reasons = [f"{started}, but no recorded action fits. The telemetry covers this time."]
-    for run in evidence.hook_runs:
-        ended = run.ended or run.started
-        if (
-            same_computer(run.computer, child.computer)
-            and run.started - CLOCK_STEP <= at
-            and (run.ended is None or at <= ended + CLOCK_STEP)
-        ):
-            where = _list(map(quote, run.set_in)) or "an unknown place"
-            reasons.append(
-                f"The agent was running {quote(run.event)} hooks then. They are set in: {where}."
-            )
+    for run in hooks_running(child, evidence):
+        where = _list(run.set_in) or "an unknown place"
+        reasons.append(
+            f"The agent was running {quote(run.event)} hooks then. They are set in: {where}."
+        )
     reasons.append(
         "This can also be a command a person typed with ! inside the agent, or a helper "
         "that is not on the list of known helpers."
@@ -217,12 +212,23 @@ def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[s
     return Verdict.HIJACK, reasons, []
 
 
+def hooks_running(child: ProcessStart, evidence: Evidence) -> Iterator[HookRun]:
+    """The hooks that ran when ``child`` was started."""
+    for run in evidence.hook_runs:
+        if (
+            same_computer(run.computer, child.computer)
+            and run.started - CLOCK_STEP <= child.started
+            and (run.ended is None or child.started <= run.ended + CLOCK_STEP)
+        ):
+            yield run
+
+
 # A recorded action
 
 
 def _what_happened(found: Match, child: ProcessStart) -> Iterator[str]:
     """Say what the records show. They are not proof: the telemetry can be faked."""
-    started = f"{_program(child)} at {show_time(child.started)}"
+    started = f"{program_name(child)} at {show_time(child.started)}"
     clicked = all(action.approval is Approval.PERSON for action in found.candidates)
     if found.link is Link.CONFIRMED:
         [action] = found.candidates
@@ -233,7 +239,8 @@ def _what_happened(found: Match, child: ProcessStart) -> Iterator[str]:
         yield f"The agent started {started}."
     if len(found.chain) > 1:
         note = " Nobody was asked about it separately." if clicked else ""
-        yield f"The flagged program, {_program(found.chain[0])}, was started by that command.{note}"
+        flagged = program_name(found.chain[0])
+        yield f"The flagged program, {flagged}, was started by that command.{note}"
 
 
 def _check_evidence(
@@ -297,8 +304,8 @@ def _why_unconfirmed(action: AgentAction, child: ProcessStart) -> str:
     if action.opened is None:
         return f"{start} without a decision nobody can say when it was allowed to start."
     return (
-        f"{start} the command line of {_program(child)} contains the command and also other text. "
-        "That can be a new kind of wrapper, or a command that somebody added."
+        f"{start} the command line of {program_name(child)} contains the command and also other "
+        "text. That can be a new kind of wrapper, or a command that somebody added."
     )
 
 
@@ -322,7 +329,7 @@ def _sensitive_programs(
         new = [kind for kind in process.sensitive if kind not in told]
         if new:
             told.update(new)
-            yield f"{_program(process)} matches the sensitive list: {_list(new)}."
+            yield f"{program_name(process)} matches the sensitive list: {_list(new)}."
     if cut:
         yield "Sysmon cut a long command line, so part of it is not known."
 
@@ -343,11 +350,11 @@ def _holes(
         span = f"from {show_time(start)} to {show_time(end)}"
         when = show_time(start) if start == end else f"the whole time {span}"
         yield f"The {source.value} file does not cover {when}."
-    for gap in _gaps(evidence, source, start, end):
+    for gap in gaps_between(evidence, source, start, end):
         yield _show_gap(source, gap)
 
 
-def _gaps(
+def gaps_between(
     evidence: Evidence, source: Source, start: datetime | None, end: datetime
 ) -> Iterator[Gap]:
     """Every gap that touches this time. Without ``start``, every gap up to ``end``."""
@@ -367,5 +374,5 @@ def _list(items: Iterable[str]) -> str:
     return ", ".join(items)
 
 
-def _program(process: ProcessStart) -> str:
+def program_name(process: ProcessStart) -> str:
     return quote(ntpath.basename(process.image))
