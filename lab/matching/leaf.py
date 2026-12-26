@@ -29,7 +29,12 @@ def started() -> datetime:
 if __name__ == "__main__":
     time.sleep(1)  # Long enough for a short-lived parent to be gone.
     label = os.environ["ASKANCE_LABEL"]
-    record = {"label": label, "pid": os.getpid(), "started": started().isoformat()}
+    record = {
+        "label": label,
+        "pid": os.getpid(),
+        "image": sys.executable,
+        "started": started().isoformat(),
+    }
     target = Path(os.environ["ASKANCE_OUT"]) / f"{label}.json"
     target.with_suffix(".tmp").write_text(json.dumps(record), encoding="utf-8")
     target.with_suffix(".tmp").replace(target)

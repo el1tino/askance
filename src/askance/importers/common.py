@@ -94,7 +94,7 @@ def clock_changes(times: Iterable[datetime]) -> Iterator[Gap]:
     latest: datetime | None = None
     earliest: datetime | None = None
     for time in times:
-        if latest is not None and time < latest - CLOCK_JITTER:
+        if latest is not None and latest - time > CLOCK_JITTER:
             earliest = time if earliest is None else min(earliest, time)
         elif latest is None or time > latest:
             if latest is not None and earliest is not None:

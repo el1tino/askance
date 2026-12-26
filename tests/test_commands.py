@@ -72,6 +72,11 @@ def test_a_changed_line_break_in_an_unfamiliar_wrapper_cannot_be_confirmed() -> 
     assert compare("echo a\necho b", BASH, bash_line("run echo a echo b")) is Text.UNKNOWN
 
 
+def test_a_powershell_that_loads_its_profile_can_do_more_than_the_command() -> None:
+    line = f'"{POWERSHELL}" -NonInteractive -Command "Get-Date"'
+    assert compare("Get-Date", POWERSHELL, line) is Text.UNKNOWN
+
+
 def test_another_command_is_different() -> None:
     assert compare("npm test", BASH, wrapped("npm publish")) is Text.DIFFERENT
 

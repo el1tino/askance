@@ -736,6 +736,51 @@ def _(s: Scene) -> None:
     s.flag(agent.shell("node x.js", 1500.02))
 
 
+@case(
+    REVIEWED, REVIEW, "Defender reports a switched-off firewall",
+    "The approved command looks harmless. Defender names it with a new ATT&CK number.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    s.alert_details = {"mitreTechniques": ["T1686"]}
+    shell = s.agent().action("npm test", 900).program
+    s.flag(s.start(NODE, "node jest", at=901, parent=shell))
+
+
+@case(
+    REVIEWED, REVIEW, "Blank letters",
+    "The approved command contains letters that look like an empty space.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    s.flag(s.agent().action("npm test \u3164&& node x.js", 900).program)
+
+
+@case(
+    REVIEWED, REVIEW, "PowerShell with a profile",
+    "The start-up script of the user runs before the approved command.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    s.use_hook_records()
+    agent = s.agent()
+    agent.action("Get-Date", 900, tool="PowerShell", starts_shell=False)
+    line = 'powershell.exe -NonInteractive -Command "Get-Date"'
+    s.flag(s.start(POWERSHELL, line, at=900.02, parent=agent.process))
+
+
+@case(
+    REVIEWED, REVIEW, "Resumed without a person",
+    "A second program goes on with the session. It has lost events, and a saved rule says yes.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    window = s.agent(end=700)
+    printed = s.agent(at=800, interactive=False)
+    printed.session = window.session
+    printed.action("npm install", 850)
+    for event in printed.events[2:]:
+        event.lost = True
+    printed.action("npm run lint", 900)
+    s.flag(printed.action("npm test", 950).program)
+
+
 SEVERAL = "Alerts about several processes"
 
 

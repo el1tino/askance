@@ -128,6 +128,20 @@ def verdicts_are_fine(outcomes: list[Outcome]) -> bool:
     return wrong_explained == 0 and sum(right) / len(right) >= 0.9
 
 
+def explain(folder: Path, item: Outcome) -> None:
+    """Every record with the process ID of a wrong answer. Prints no command lines."""
+    evidence = read(folder)
+    truth = json.loads((folder / "truth.json").read_text(encoding="utf-8"))
+    labels = {(entry["kind"], entry["number"]): entry["alerts"] for entry in truth}
+    for alert in evidence.alerts:
+        if alert.alert_id in labels[item.kind, item.number]:
+            [flagged] = alert.processes
+            print(f"          flagged: {flagged.pid} {flagged.image} {flagged.started}")
+            for start in evidence.processes:
+                if start.pid == flagged.pid:
+                    print(f"          in the log: {start.pid} {start.image} {start.started}")
+
+
 def main(folder: Path) -> int:
     outcomes = evaluate(folder)
     for kind, heading in (("run", "Runs that must link"), ("control", "Must not be confirmed")):
@@ -137,6 +151,8 @@ def main(folder: Path) -> int:
             steps = "+".join(map(str, item.steps))
             mark = "ok   " if item.right else "WRONG"
             print(f"  {mark} {item.number:>2}. {item.title:<57} {links} ({steps} in chain)")
+            if not item.right:
+                explain(folder, item)
     runs = [item.right for item in outcomes if item.kind == "run"]
     others = [item.right for item in outcomes if item.kind == "control"]
     print(f"\n{sum(runs)} of {len(runs)} runs linked correctly.")

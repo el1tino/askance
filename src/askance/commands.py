@@ -37,19 +37,23 @@ _QUOTE_IN_BASH = "'\"'\"'"
 _POWERSHELL_SWITCHES = {"-noprofile", "-noninteractive", "-nologo"}
 
 
+def inner_command(image: str, command_line: str) -> str | None:
+    """The command inside a wrapper this module knows completely, or None."""
+    return _unwrap(image, split_command_line(command_line))
+
+
 def compare(recorded: str | None, image: str, command_line: str) -> Text:
     """Is ``recorded`` the command that this shell process was started to run?"""
     if recorded is None or not recorded.strip():
         return Text.UNKNOWN
-    recorded = _newlines(recorded)
-    arguments = split_command_line(command_line)
-    command = _unwrap(image, arguments)
+    recorded = normalize(recorded)
+    command = inner_command(image, command_line)
     if command is not None:
         if command == recorded:
             return Text.SAME
         return Text.UNKNOWN if _loose(command) == _loose(recorded) else Text.DIFFERENT
     whole_words = re.compile(rf"(?<!\w){re.escape(_loose(recorded))}(?!\w)")
-    for text in (command_line, *arguments):
+    for text in (command_line, *split_command_line(command_line)):
         text = _loose(text)
         if whole_words.search(text) or whole_words.search(text.replace(_QUOTE_IN_BASH, "'")):
             return Text.UNKNOWN
@@ -113,7 +117,7 @@ def _unwrap(image: str, arguments: list[str]) -> str | None:
     """Return the command inside a wrapper we know, or None."""
     program = ntpath.basename(image).lower()
     if program == "bash.exe" and len(arguments) == 3 and arguments[1] == "-c":
-        found = _BASH_SCRIPT.fullmatch(_newlines(arguments[2]))
+        found = _BASH_SCRIPT.fullmatch(normalize(arguments[2]))
         return found["command"].replace(_QUOTE_IN_BASH, "'") if found else None
     if program in {"powershell.exe", "pwsh.exe"}:
         return _unwrap_powershell(arguments[1:])
@@ -121,20 +125,24 @@ def _unwrap(image: str, arguments: list[str]) -> str | None:
 
 
 def _unwrap_powershell(options: list[str]) -> str | None:
+    no_profile = False
     while options:
         option = options[0].lower()
         if option in _POWERSHELL_SWITCHES:
+            no_profile = no_profile or option == "-noprofile"
             options = options[1:]
         elif option == "-executionpolicy" and len(options) > 1:
             options = options[2:]
+        elif not no_profile:
+            return None  # The user's profile would run first, and it can hold anything.
         elif option == "-command" and len(options) == 2:
-            return _newlines(options[1])
+            return normalize(options[1])
         elif option == "-encodedcommand" and len(options) == 2:
             try:
                 decoded = base64.b64decode(options[1], validate=True).decode("utf-16-le")
             except (binascii.Error, UnicodeDecodeError):
                 return None
-            return _newlines(decoded)
+            return normalize(decoded)
         else:
             return None
     return None
@@ -145,5 +153,6 @@ def _loose(text: str) -> str:
     return re.sub(r"[\x00-\x1f]", "_", re.sub(r"[ \t\r\n]+", " ", text)).strip()
 
 
-def _newlines(text: str) -> str:
+def normalize(text: str) -> str:
+    """Windows and Linux end a line differently. That does not make another command."""
     return text.replace("\r\n", "\n")

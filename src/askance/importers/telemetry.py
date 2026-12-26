@@ -6,6 +6,7 @@ found by the number Claude Code gives each event.
 """
 
 import json
+from bisect import bisect_left, insort
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -206,16 +207,16 @@ def _hook_runs(run: _Run) -> Iterator[HookRun]:
     for event in run.events:
         if event.hook and event.hook[1]:
             set_in[event.hook[0]].add(event.hook[1])
-    for index, event in enumerate(run.events):
-        if event.hook and event.name == _HOOK_STARTS:
+    found = []
+    next_end: dict[str, datetime] = {}  # Going backwards, for each kind of hook.
+    for event in reversed(run.events):
+        if event.hook and event.name == _HOOK_ENDS:
+            next_end[event.hook[0]] = event.time
+        elif event.hook and event.name == _HOOK_STARTS:
             kind = event.hook[0]
-            ends = (
-                later.time
-                for later in run.events[index:]
-                if later.name == _HOOK_ENDS and later.hook == event.hook
-            )
             where = tuple(sorted(set_in[kind]))
-            yield HookRun(kind, event.time, next(ends, None), event.computer, where)
+            found.append(HookRun(kind, event.time, next_end.get(kind), event.computer, where))
+    yield from reversed(found)
 
 
 def _actions(runs: list[_Run]) -> tuple[list[AgentAction], set[str]]:
@@ -309,31 +310,79 @@ def _runs(events: list[_Event]) -> tuple[list[_Run], list[Gap]]:
         return runs, [Gap(None, None, f"{what} cannot be checked for gaps")]
 
     ordered, gaps = _in_order(sessions.values())
-    runs = []
-    running: list[_Run] = []
+    running = _Running()
     for event in ordered:
         number = event.number or 0
-        same_computer = [run for run in running if run.last.computer == event.computer]
-        same_session = [run for run in same_computer if run.last.session == event.session]
-        fitting = [run for run in same_session if run.last.number == number - 1]
-        fitting = fitting or [run for run in same_computer if run.last.number == number - 1]
-        run = max(fitting, key=lambda run: run.last.time, default=None)
-        if run is not None and len(fitting) > 1:
-            run.certain = False
+        run, others_fit = running.waiting_for(event)
         if run is None and number > 0:
-            earlier = [run for run in same_session if (run.last.number or 0) < number]
-            run = max(earlier, key=lambda run: run.last.number or 0, default=None)
+            run, others_fit = running.closest_before(event)
             missing = number - 1 - (run.last.number or 0) if run else number
             verb = "is" if missing == 1 else "are"
             reason = f"{count(missing, 'telemetry event')} {verb} missing"
             start, end = sorted((run.last.time if run else event.time, event.time))
             gaps.append(Gap(start if run else None, end, reason))
+        if run is not None and others_fit:
+            run.certain = False
+        running.add(event, run)
+    return running.runs, gaps
+
+
+class _Running:
+    """The programs seen so far, found by the last event of each.
+
+    Looking at every program for every event would take hours for a file made to do that.
+    """
+
+    def __init__(self) -> None:
+        self.runs: list[_Run] = []
+        self._places: dict[int, int] = {}  # Where a program is in ``runs``.
+        # Time of the last event and place of the program, in order. Of two at the same time
+        # the first one comes last.
+        self._groups: dict[tuple[str | int | None, ...], list[tuple[datetime, int]]] = {}
+        self._numbers: dict[tuple[str | None, str | None], list[int]] = defaultdict(list)
+
+    def add(self, event: _Event, run: _Run | None) -> None:
+        """``event`` was sent by ``run``, or by a program that was not seen before."""
         if run is None:
             run = _Run()
-            runs.append(run)
-            running.append(run)
+            self._places[id(run)] = len(self.runs)
+            self.runs.append(run)
+        else:
+            self._forget(run)
         run.events.append(event)
-    return runs, gaps
+        for key in self._keys(event, event.number or 0):
+            insort(self._groups.setdefault(key, []), (event.time, -self._places[id(run)]))
+        insort(self._numbers[event.computer, event.session], event.number or 0)
+
+    def _forget(self, run: _Run) -> None:
+        last = run.last
+        for key in self._keys(last, last.number or 0):
+            group = self._groups[key]
+            del group[bisect_left(group, (last.time, -self._places[id(run)]))]
+        numbers = self._numbers[last.computer, last.session]
+        del numbers[bisect_left(numbers, last.number or 0)]
+
+    def waiting_for(self, event: _Event) -> tuple[_Run | None, bool]:
+        """The program whose last number fits, and whether others fit too. One from the same
+        session comes first, then the one that sent something last."""
+        same_session, same_computer = self._keys(event, (event.number or 0) - 1)
+        group = self._groups.get(same_session) or self._groups.get(same_computer)
+        return (self.runs[-group[-1][1]], len(group) > 1) if group else (None, False)
+
+    def closest_before(self, event: _Event) -> tuple[_Run | None, bool]:
+        """The program of this session that came closest to the number of ``event``, and
+        whether it could be from others too. If several came equally close, the one that was
+        silent for longest, because that shows the longest gap."""
+        numbers = self._numbers[event.computer, event.session]
+        smaller = bisect_left(numbers, event.number or 0)
+        if not smaller:
+            return None, False
+        same_session, _ = self._keys(event, numbers[smaller - 1])
+        return self.runs[-self._groups[same_session][0][1]], smaller > 1
+
+    @staticmethod
+    def _keys(event: _Event, number: int) -> tuple[tuple[str | int | None, ...], ...]:
+        return (event.computer, event.session, number), (event.computer, number)
 
 
 def _in_order(sessions: Iterable[list[_Event]]) -> tuple[list[_Event], list[Gap]]:

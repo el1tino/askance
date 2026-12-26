@@ -32,6 +32,21 @@ def test_no_command_is_an_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert "usage: askance" in capsys.readouterr().err
 
 
+def test_an_error_message_shows_recorded_text_safely(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    log = tmp_path / "sysmon.xml"
+    number = "\u009b2J\u202e" + "9" * 2000 + "x"  # Would clear the screen of a terminal.
+    text = (CAPTURE / "sysmon.xml").read_text("utf-8")
+    log.write_text(text.replace("<EventRecordID>", f"<EventRecordID>{number}", 1), "utf-8")
+    with pytest.raises(SystemExit):
+        main(["inspect", "--sysmon", str(log)])
+    shown = capsys.readouterr().err
+    assert "Sysmon record \\x9b2J\\u202e999" in shown
+    assert "\u009b" not in shown and "\u202e" not in shown
+    assert len(shown) < 1500
+
+
 def test_inspect_shows_files_marks_and_links(capsys: pytest.CaptureFixture[str]) -> None:
     main(["inspect", *FILES, "--protected", "sysmon"])
     out = capsys.readouterr().out

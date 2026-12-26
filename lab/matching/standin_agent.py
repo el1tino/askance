@@ -29,7 +29,8 @@ EXPLAINED, REVIEW = "Explained", "Agent action, needs review"
 HIJACK, NOT_EXPLAINED = "Possible hijack", "Not explained"
 WHO_AM_I = (
     "$p = Get-Process -Id $PID; "
-    "@{label=$env:ASKANCE_LABEL; pid=$PID; started=$p.StartTime.ToUniversalTime().ToString('o')}"
+    "@{label=$env:ASKANCE_LABEL; pid=$PID; image=$p.Path; "
+    "started=$p.StartTime.ToUniversalTime().ToString('o')}"
     ' | ConvertTo-Json | Set-Content "$env:ASKANCE_OUT\\$env:ASKANCE_LABEL.json"'
 )
 

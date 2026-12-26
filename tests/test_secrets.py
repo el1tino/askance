@@ -8,6 +8,7 @@ import base64
 import random
 import string
 from subprocess import list2cmdline
+from time import perf_counter
 
 import pytest
 
@@ -208,3 +209,14 @@ def test_what_is_not_a_secret_stays_readable(command: str) -> None:
     remover.learn(command)
     assert remover.clean(command) == command
     assert remover.count == 0
+
+
+def test_many_different_secrets_do_not_stall_the_search() -> None:
+    texts = [f"x --token abcdefgh{number:06}" for number in range(15_000)]
+    remover = SecretRemover()
+    begin = perf_counter()
+    for text in texts:
+        remover.learn(text)
+    cleaned = {remover.clean(text) for text in texts}
+    assert len(cleaned) == remover.count == len(texts)
+    assert perf_counter() - begin < 4  # Trying every secret on every text takes longer.

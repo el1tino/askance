@@ -25,6 +25,7 @@ _PROVIDER = "Microsoft-Windows-Sysmon"
 _PROCESS_START = "1"
 _STATE_CHANGED = "4"
 _CONFIGURATION_CHANGED = "16"
+_ERROR = "255"
 _NO_GUID = "{00000000-0000-0000-0000-000000000000}"
 # Sysmon keeps about 30,500 characters of a command line and puts "..." after them.
 _CUT_LENGTH = 30_000
@@ -139,6 +140,10 @@ def _gaps(ordered: list[_Event]) -> list[Gap]:
         elif state == "Started" and alive is not None:
             reason = "Sysmon was not running, and no record says since when"
             gaps.append(Gap(alive, event.time, reason))
+        if event.kind == _ERROR:  # For example, if it had to drop records under heavy load.
+            gaps.append(
+                Gap(alive, event.time, "Sysmon reported an error, so records may be missing")
+            )
         if event.kind != _CONFIGURATION_CHANGED:  # Also written while Sysmon starts.
             alive = event.time
     if stopped is not None:

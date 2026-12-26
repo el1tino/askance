@@ -1,12 +1,13 @@
 """Link the process in an alert to the agent action that started it."""
 
 import ntpath
+from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 
-from askance.commands import Text, compare
+from askance.commands import Text, compare, inner_command, normalize
 from askance.records import AgentAction, FlaggedProcess, ProcessStart
 
 # The alert and Sysmon each write down when the process started.
@@ -49,27 +50,37 @@ def match(
         and abs(process.started - flagged.started) <= START_TOLERANCE
         and same_computer(process.computer, flagged.computer)
     ]
+    if len(found) > 1 and flagged.image:  # Windows can use a process ID again at once.
+        name = ntpath.basename(flagged.image).lower()
+        found = [process for process in found if ntpath.basename(process.image).lower() == name]
     if len(found) != 1:
         return Match(Link.NOT_RECORDED)
 
     chain = found
+    seen = {found[0].guid}
     while ntpath.basename(chain[-1].parent_image).lower() not in agent_names:
         parent = by_guid.get(chain[-1].parent_guid or "")
-        if parent is None or parent in chain:
+        if parent is None or parent.guid in seen:
             return Match(Link.NO_AGENT, tuple(chain), trail_ends_at=chain[-1].parent_image)
         chain.append(parent)
+        seen.add(parent.guid)
 
     child = chain[-1]
-    others = [  # Everything else that an agent program started on this computer.
-        process
-        for process in by_guid.values()
-        if ntpath.basename(process.parent_image).lower() in agent_names
-        and process.guid != child.guid
-        and same_computer(process.computer, child.computer)
-    ]
+    # Everything else that an agent program started on this computer, by its exact command.
+    others: dict[str | None, list[ProcessStart]] = defaultdict(list)
+    for process in by_guid.values():
+        if (
+            ntpath.basename(process.parent_image).lower() in agent_names
+            and process.guid != child.guid
+            and same_computer(process.computer, child.computer)
+        ):
+            others[inner_command(process.image, process.command_line)].append(process)
 
     def has_other_shell(action: AgentAction) -> bool:
-        return any(_fit(action, other) is Text.SAME for other in others)
+        if action.command is None or action.opened is None:
+            return False  # Then no text counts as the same.
+        same_command = others.get(normalize(action.command), ())
+        return any(_fit(action, other) is Text.SAME for other in same_command)
 
     # One action starts one shell. If that shell is another process, then a text that only
     # may be the same is not from this action.
@@ -96,7 +107,7 @@ def _fit(action: AgentAction, child: ProcessStart) -> Text:
     """Compare time first, then text. Outside the action's window nothing fits."""
     if not same_computer(action.computer, child.computer):
         return Text.DIFFERENT
-    if action.opened is not None and child.started < action.opened - CLOCK_STEP:
+    if action.opened is not None and action.opened - child.started > CLOCK_STEP:
         return Text.DIFFERENT
     if action.closed is not None and child.started > action.closed:
         return Text.DIFFERENT

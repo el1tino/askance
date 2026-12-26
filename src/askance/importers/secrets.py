@@ -20,6 +20,7 @@ from functools import lru_cache
 from askance.commands import split_command_line
 
 _QUOTE_IN_BASH = "'\"'\"'"
+_SHORTEST = 3  # Characters. Anything shorter would be replaced all over the place.
 _WHOLE_WORD_BELOW = 8  # Shorter secrets are only replaced as whole words.
 
 # A value in quotes, or up to the next space or shell symbol.
@@ -69,6 +70,9 @@ _NOT_A_SECRET = re.compile(
 class SecretRemover:
     def __init__(self) -> None:
         self._placeholders: dict[str, str] = {}
+        # Every secret under one of its three-letter parts, so that a text is only searched
+        # for the secrets that could be in it.
+        self._by_part: dict[str, list[str]] = {}
 
     @property
     def count(self) -> int:
@@ -78,7 +82,10 @@ class SecretRemover:
     def learn(self, text: str) -> None:
         """Remember every secret in ``text``."""
         for value in _find(text):
-            self._placeholders.setdefault(value, f"[secret-{len(self._placeholders) + 1}]")
+            if value not in self._placeholders:
+                self._placeholders[value] = f"[secret-{len(self._placeholders) + 1}]"
+                rarest = min(_parts(value), key=lambda part: len(self._by_part.get(part, ())))
+                self._by_part.setdefault(rarest, []).append(value)
 
     def learn_command_line(self, line: str) -> None:
         """The same for a Windows command line, where quotes inside quotes are escaped."""
@@ -92,7 +99,10 @@ class SecretRemover:
         """Replace every remembered secret."""
         text = text.replace("[secret-", "[ secret-")  # Ours must stand out.
         text = _ENCODED.sub(self._clean_encoded, text)
-        present = tuple(secret for secret in self._placeholders if secret in text)
+        possible = self._by_part.keys() & _parts(text)
+        present = tuple(
+            sorted(secret for part in possible for secret in self._by_part[part] if secret in text)
+        )
         if not present:
             return text
         return _any_of(present).sub(lambda found: self._placeholders[found[0]], text)
@@ -103,6 +113,10 @@ class SecretRemover:
         if not cleaned or cleaned == script:
             return found[0]
         return found[1] + base64.b64encode(cleaned.encode("utf-16-le")).decode()
+
+
+def _parts(text: str) -> set[str]:
+    return {text[i : i + _SHORTEST] for i in range(len(text) - _SHORTEST + 1)}
 
 
 @lru_cache(maxsize=256)
@@ -121,7 +135,7 @@ def _find(text: str) -> Iterator[str]:
         for found in place.finditer(text):
             value = next(group for group in found.groups() if group).rstrip(",;}])")
             if not _NOT_A_SECRET.match(value):
-                yield from (part for part in _QUOTING.split(value) if len(part) >= 3)
+                yield from (part for part in _QUOTING.split(value) if len(part) >= _SHORTEST)
     yield from _SHAPES.findall(text)
     for body in _PRIVATE_KEY.findall(text):
         yield from (line for line in body.split() if len(line) >= 16)

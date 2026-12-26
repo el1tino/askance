@@ -46,10 +46,21 @@ is the order in which things happened. The git history shows the same.
    This also turned one of the five missed cases into a right one. The next run on three new
    machines got 61 of 61.
 
-So no wrong Explained was found in the final version. That does not mean there is none.
+5. The security review in Phase 5 looked again. **Three more ways to a wrong Explained were
+   found.** They were added as cases, then fixed. A fourth new case covers letters that look
+   like an empty space. That hole was already closed in Phase 4.
+   - Defender named the attack with a new MITRE ATT&CK number, which Askance did not know.
+   - PowerShell was started so that the user's start-up script ran before the approved command.
+   - A session was resumed without a person, telemetry events were lost, and a saved rule was
+     then taken for a click.
 
-Every rule was also removed once, to check that a test then fails. At first, 9 of 37 removed
-rules went unnoticed. The tests were extended until all were noticed.
+So the engine has given a wrong Explained seven times during development, and each time a
+review found it, not the cases that existed before. No wrong Explained is known in the final
+version. That does not mean there is none.
+
+Every rule was also removed once, to check that a test then fails. In Phase 3, 9 of 37 removed
+rules went unnoticed at first, in Phase 5 another 4 of 51. The tests were extended until all
+were noticed.
 
 ## The misses
 
@@ -65,12 +76,12 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 ## All cases
 
 <!-- results: written by lab/verdicts/score.py -->
-**84 of 88 cases right (95.5%). Wrong Explained verdicts: 0.**
+**88 of 92 cases right (95.7%). Wrong Explained verdicts: 0.**
 
 | Right answer | Explained | Agent action, needs review | Possible hijack | Not explained |
 |---|---|---|---|---|
 | Explained | 16 |  |  |  |
-| Agent action, needs review |  | 32 | 1 |  |
+| Agent action, needs review |  | 36 | 1 |  |
 | Possible hijack |  | 1 | 10 |  |
 | Not explained |  |  | 2 | 26 |
 
@@ -217,6 +228,10 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 | Invisible characters | The approved command contains characters that a screen does not show. | Agent action, needs review | Agent action, needs review | ok |
 | Shell from another folder | The agent runs the approved command with a planted bash.exe. | Agent action, needs review | Agent action, needs review | ok |
 | Approval sent twice | The approval is sent again ten minutes later, when the command runs without a question. | Not explained | Not explained | ok |
+| Defender reports a switched-off firewall | The approved command looks harmless. Defender names it with a new ATT&CK number. | Agent action, needs review | Agent action, needs review | ok |
+| Blank letters | The approved command contains letters that look like an empty space. | Agent action, needs review | Agent action, needs review | ok |
+| PowerShell with a profile | The start-up script of the user runs before the approved command. | Agent action, needs review | Agent action, needs review | ok |
+| Resumed without a person | A second program goes on with the session. It has lost events, and a saved rule says yes. | Agent action, needs review | Agent action, needs review | ok |
 
 ### Alerts about several processes
 

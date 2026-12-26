@@ -49,7 +49,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         else:
             evidence, agent, stories = _read(options), options.agent.lower(), None
     except ImportProblem as problem:
-        parser.error(str(problem))
+        parser.error(safe(str(problem)))  # It may quote the file.
 
     if options.command in ("demo", "serve"):
         from askance.web.server import serve as run  # Slow to load, so only if needed.

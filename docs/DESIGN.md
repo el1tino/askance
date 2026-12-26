@@ -114,7 +114,8 @@ needs review, because nobody approved that single start.
 ## Matching an alert to an action
 
 1. Take the process ID, start time, command line and parent from the alert.
-2. Find that process in the Sysmon records, using process ID and start time together.
+2. Find that process in the Sysmon records, using process ID and start time together. If
+   Windows used the same ID twice within a second, the program's name decides.
 3. Walk up the parents by Sysmon's process GUID, because Windows reuses process IDs.
 4. If the chain reaches Claude Code, take the agent's **direct child** in the chain.
 5. Match that child to a recorded action by time **and** command text.
@@ -145,8 +146,9 @@ recorded command:
 - **Same text:** the link is confirmed.
 - **Different text:** not this action.
 - **Cannot be confirmed:** the record has no command, the command sits in a wrapper Askance
-  does not know completely, or Sysmon changed or cut the text. The link is unconfirmed. It
-  can support Agent action, needs review, but never Explained.
+  does not know completely, or Sysmon changed or cut the text. A PowerShell without
+  `-NoProfile` also counts as unknown, because the user's start-up script runs first. The link
+  is unconfirmed. It can support Agent action, needs review, but never Explained.
 
 - **No decision in the telemetry:** nobody can say when the action was allowed to start, so
   the link is unconfirmed as well.
@@ -184,7 +186,8 @@ Without a person at the prompt (`claude -p` and the Agent SDK), the documentatio
 Claude Code reports later actions under the same rule as if they had been clicked too. So a
 click counts only if the telemetry shows an interactive session: other events of the same
 program have a `query_source` that starts with `repl_main_thread`. Otherwise it is not clear
-whether a person approved, and the action needs review.
+whether a person approved, and the action needs review. The same applies if two programs used
+one session and the events do not show which of them sent the click.
 
 ### Recognising a planted hook
 
@@ -321,9 +324,17 @@ made-up parts. Only a test with a real alert can show that.
    differed from Sysmon's by 1 ms at most.
 7. How exactly does Claude Code wrap commands on Windows? The wrapper has only been seen
    on Linux, where it was longer than the one Askance knows. Until the Windows one is known
-   too, real links would come out unconfirmed, so nothing could be Explained.
+   too, real links would come out unconfirmed, so nothing could be Explained. Public bug
+   reports ([one](https://github.com/anthropics/claude-code/issues/88311),
+   [two](https://github.com/anthropics/claude-code/issues/92543)) describe the Bash wrapper on
+   Windows much like the one Askance knows. For PowerShell, a temporary file for the current
+   folder was reported in the command line, which Askance would not recognise.
 8. Which programs does Claude Code start by itself on Windows? Until they are on the list of
-   known helpers, they look like a possible hijack.
+   known helpers, they look like a possible hijack. According to public bug reports
+   ([one](https://github.com/anthropics/claude-code/issues/62348),
+   [two](https://github.com/anthropics/claude-code/issues/98146)), it starts PowerShell with an
+   encoded command to check commands before it asks, and Defender has raised alerts about that.
+   Its command line changes each time, so the exact list of helpers cannot hold it yet.
 9. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
    a program. Such an action has no process, which is not suspicious.
 

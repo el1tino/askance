@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import pytest
@@ -123,6 +124,27 @@ def test_a_start_without_a_stop_is_a_gap_since_the_last_sign_of_life(save: Save)
     )
     gap = Gap(at(0), at(51), "Sysmon was not running, and no record says since when")
     assert read_sysmon(save(text)).gaps == (gap,)
+
+
+def test_an_error_inside_sysmon_is_a_gap(save: Save) -> None:
+    # Sysmon writes event 255 if it had to drop something, for example under heavy load.
+    text = sysmon_file(
+        sysmon_event(1, 0),
+        sysmon_event(2, 50, event_id=255, ID="DriverCommunication"),
+        sysmon_event(3, 60),
+    )
+    reason = "Sysmon reported an error, so records may be missing"
+    assert read_sysmon(save(text)).gaps == (Gap(at(0), at(50), reason),)
+
+
+@pytest.mark.parametrize("year", ["0001", "9999"])
+def test_an_impossible_year_does_not_stop_the_import(save: Save, year: str) -> None:
+    log = sysmon_file(sysmon_event(1, 0), sysmon_event(2, 1))
+    log = log.replace("SystemTime='2026", f"SystemTime='{year}", 1)
+    assert len(read_sysmon(save(log)).records) == 2
+    lines = telemetry_line(decision(0, 0), result(1, 9))
+    lines = lines.replace(stamp(0), year + stamp(0)[4:])
+    assert len(read_telemetry(save(lines)).records) == 1
 
 
 def test_a_clock_that_was_set_back_is_a_gap(save: Save) -> None:
@@ -516,6 +538,46 @@ def test_a_click_does_not_count_if_two_programs_could_have_sent_it(save: Save) -
     assert action.approval is Approval.UNCLEAR
 
 
+def test_a_click_does_not_count_if_two_programs_could_have_lost_events(save: Save) -> None:
+    # A session was resumed without a person while it was still open in a window. Events of
+    # the second program are lost, so its click could have come from the first one too.
+    text = telemetry_line(
+        any_event(0, 0, **ASKED),
+        any_event(1, 1),
+        any_event(0, 2, **PRINTED),
+        decision(3, 5),
+        result(4, 6),
+    )
+    [action] = read_telemetry(save(text)).records
+    assert action.approval is Approval.UNCLEAR
+
+
+def test_an_event_goes_to_the_program_of_its_own_session(save: Save) -> None:
+    text = telemetry_line(
+        any_event(0, 0, **ASKED, **{"session.id": "window"}),
+        any_event(0, 1, **PRINTED, **{"session.id": "other"}),
+        decision(1, 2, **{"session.id": "window"}),
+        result(2, 3, **{"session.id": "window"}),
+    )
+    [action] = read_telemetry(save(text)).records
+    assert action.approval is Approval.PERSON
+
+
+def test_of_two_programs_that_fit_the_one_that_sent_something_last_is_taken(save: Save) -> None:
+    text = telemetry_line(any_event(0, 0), any_event(0, 5), any_event(1, 6))
+    assert read_telemetry(save(text)).periods == (
+        Period(None, at(0), at(0)),
+        Period(None, at(5), at(6)),
+    )
+
+
+def test_if_two_programs_could_have_lost_events_the_longest_gap_is_shown(save: Save) -> None:
+    text = telemetry_line(
+        any_event(0, 0), any_event(0, 1), any_event(1, 2), any_event(1, 3), any_event(4, 9)
+    )
+    assert read_telemetry(save(text)).gaps == (Gap(at(2), at(9), "2 telemetry events are missing"),)
+
+
 def test_an_action_without_a_clear_decision_has_no_approval(save: Save) -> None:
     [action] = read_telemetry(save(telemetry_line(any_event(0, 0, **ASKED), result(1, 1)))).records
     assert action.approval is None
@@ -630,7 +692,12 @@ def test_a_process_without_id_or_time_is_noted_not_guessed(save: Save) -> None:
 
 @pytest.mark.parametrize(
     ("text", "message"),
-    [("{", "not valid JSON"), ('{"value": []}', "no alerts"), ('{"a": 1}', "no alerts")],
+    [
+        ("{", "not valid JSON"),
+        ("[" + "9" * 5000 + "]", "not valid JSON"),
+        ('{"value": []}', "no alerts"),
+        ('{"a": 1}', "no alerts"),
+    ],
 )
 def test_a_bad_alert_file_is_refused_with_a_reason(save: Save, text: str, message: str) -> None:
     with pytest.raises(ImportProblem, match=message):
@@ -873,6 +940,28 @@ def test_reads_the_list_of_helpers(save: Save) -> None:
 def test_a_bad_list_of_helpers_is_refused(save: Save, text: str) -> None:
     with pytest.raises(ImportProblem, match="helpers"):
         read_helpers(save(text, "helpers.toml"))
+
+
+def quick(work: Callable[[], object]) -> None:
+    """Far below what the work takes if its time grows with the square of the file."""
+    begin = perf_counter()
+    work()
+    assert perf_counter() - begin < 4
+
+
+def test_many_agent_programs_in_one_file_do_not_stall_the_import(save: Save) -> None:
+    many = [any_event(0, number, **{"session.id": f"s{number}"}) for number in range(12_000)]
+    path = save("\n".join(map(telemetry_line, many)))
+    quick(lambda: read_telemetry(path))
+
+
+def test_many_hooks_without_an_end_do_not_stall_the_import(save: Save) -> None:
+    many = [
+        any_event(number, number, "hook_execution_start", hook_event="Stop")
+        for number in range(20_000)
+    ]
+    path = save("\n".join(map(telemetry_line, many)))
+    quick(lambda: read_telemetry(path))
 
 
 def test_an_action_with_two_approvals_contradicts_itself(save: Save) -> None:

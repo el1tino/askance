@@ -20,9 +20,10 @@ _DEVICE = "#microsoft.graph.security.deviceEvidence"
 
 
 def read_alerts(path: Path) -> Reading[Alert]:
+    text = read_text(path)
     try:
-        content = json.loads(read_text(path))
-    except (json.JSONDecodeError, RecursionError) as error:
+        content = json.loads(text)
+    except (ValueError, RecursionError) as error:
         raise ImportProblem(f"{path.name}: this is not valid JSON ({error})") from error
     if isinstance(content, dict) and isinstance(content.get("value"), list):
         content = content["value"]

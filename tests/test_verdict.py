@@ -70,6 +70,16 @@ def test_every_verdict_has_a_reason(given: dict[str, Judgement]) -> None:
         assert all(finding.reasons for finding in judgement.findings)
 
 
+def test_a_forgotten_check_does_not_lead_to_explained(
+    judge: Judge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Explained needs a proven approval. That no rule objects is not enough.
+    monkeypatch.setattr("askance.verdict._check_action", lambda *_: None)
+    scene = Scene()
+    scene.flag(scene.agent().action("npm test", 900, source="config").program)
+    assert judge(scene).verdict is Verdict.NOT_EXPLAINED
+
+
 def test_an_approval_is_what_the_telemetry_says_not_a_fact(given: dict[str, Judgement]) -> None:
     for judgement in given.values():
         for reason in (reason for finding in judgement.findings for reason in finding.reasons):

@@ -57,6 +57,7 @@ same as records someone deleted.
 | Sysmon's record numbers skip | "3 Sysmon records are missing", with the times around the hole |
 | Sysmon was stopped or removed | "Sysmon was stopped", until it starts again |
 | Sysmon started, but nothing says when it had stopped, as after a crash | "Sysmon was not running, and no record says since when" |
+| Sysmon wrote an error event (255), for example under heavy load | "Sysmon reported an error, so records may be missing" |
 | Claude Code's event numbers skip | "2 telemetry events are missing", with the times around the hole |
 | Records go up in number but back in time | "the clock was set back", with the times that cannot be trusted |
 | Telemetry has no event numbers | "cannot be checked for gaps" |

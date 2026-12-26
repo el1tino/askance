@@ -217,8 +217,8 @@ def hooks_running(child: ProcessStart, evidence: Evidence) -> Iterator[HookRun]:
     for run in evidence.hook_runs:
         if (
             same_computer(run.computer, child.computer)
-            and run.started - CLOCK_STEP <= child.started
-            and (run.ended is None or child.started <= run.ended + CLOCK_STEP)
+            and run.started - child.started <= CLOCK_STEP
+            and (run.ended is None or child.started - run.ended <= CLOCK_STEP)
         ):
             yield run
 

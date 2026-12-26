@@ -12,7 +12,8 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,8 @@ from clean import NS, clean
 from standin_agent import BASH, LEAF
 
 from askance.importers.sysmon import read_sysmon
+from askance.matching import START_TOLERANCE
+from askance.records import ProcessStart
 
 HERE = Path(__file__).parent
 AGENT_NAME = "standin-agent.exe"
@@ -62,6 +65,7 @@ def main(work: Path, result: Path) -> None:
     )
     reading = read_sysmon(raw)
     print(f"The whole Sysmon log: {len(reading.records)} process starts, gaps: {reading.gaps}")
+    print(f"Process IDs used again within a second: {used_twice(reading.records)}")
     text = f"<Events>{raw.read_text(encoding='utf-8-sig')}</Events>"
     cleaned = clean(
         text,
@@ -79,8 +83,17 @@ def main(work: Path, result: Path) -> None:
     save(result / "alerts.json", json.dumps({"value": alerts}, indent=2) + "\n")
 
 
+def used_twice(starts: Iterable[ProcessStart]) -> int:
+    """How often did Windows give a process ID to another program within a second?"""
+    ordered = sorted(starts, key=lambda start: (start.pid, start.started))
+    return sum(
+        a.pid == b.pid and b.started - a.started <= START_TOLERANCE for a, b in pairwise(ordered)
+    )
+
+
 def made_up_alert(record: dict[str, Any]) -> dict[str, Any]:
     """In the form Microsoft Graph returns, for a process Defender never complained about."""
+    folder, _, name = record["image"].rpartition("\\")
     return {
         "id": record["label"],
         "title": "Made-up alert",
@@ -93,6 +106,7 @@ def made_up_alert(record: dict[str, Any]) -> dict[str, Any]:
                 "@odata.type": "#microsoft.graph.security.processEvidence",
                 "processId": record["pid"],
                 "processCreationDateTime": record["started"],
+                "imageFile": {"fileName": name, "filePath": folder},
             },
         ],
     }

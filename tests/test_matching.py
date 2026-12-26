@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from time import perf_counter
 
 from askance.matching import Link, Match, match
 from askance.records import AgentAction, FlaggedProcess, ProcessStart
@@ -230,6 +231,17 @@ def test_two_records_that_fit_the_alert_equally_are_not_guessed() -> None:
     assert result.link is Link.NOT_RECORDED
 
 
+def test_a_process_id_used_twice_within_a_second_is_told_apart_by_the_program() -> None:
+    # Windows can give the ID of a finished process to the next program at once.
+    twin = process("twin", 12.2, None, pid=leaf.pid, image=r"C:\Program Files\Git\bin\bash.exe")
+    records = [agent, shell, tool, leaf, twin]
+    named = replace(flag(leaf), image=r"C:\PROGRAM FILES\nodejs\Node.exe")
+    result = match(named, records, [action("a", 9, 20)], {"claude.exe"})
+    assert (result.link, result.chain[0]) == (Link.CONFIRMED, leaf)
+    other = replace(named, image="python.exe")
+    assert match(other, records, [], {"claude.exe"}).link is Link.NOT_RECORDED
+
+
 def test_an_action_without_a_decision_gives_an_unconfirmed_link() -> None:
     late = replace(action("a", 0, 20), opened=None)
     assert find(leaf, [agent, shell, tool, leaf], [late]).link is Link.UNCONFIRMED
@@ -276,3 +288,29 @@ def test_program_names_are_compared_without_upper_or_lower_case() -> None:
     loud = process("loud", 0, None, image=AGENT.upper())
     child = process("child", 10, loud, image=BASH, line=shell_line("npm test"))
     assert find(child, [loud, child], [action("a", 9, 20)]).link is Link.CONFIRMED
+
+
+def test_a_very_long_chain_does_not_stall_the_search() -> None:
+    chain = [process("0", 0, None)]
+    for number in range(1, 8_000):
+        chain.append(process(str(number), number / 1000, chain[-1], pid=number))
+    begin = perf_counter()
+    assert match(flag(chain[-1]), chain, [], {"claude.exe"}).link is Link.NO_AGENT
+    assert perf_counter() - begin < 1.5
+
+
+def test_the_same_command_many_times_does_not_stall_the_search() -> None:
+    agent = process("agent", 0, None, image=AGENT)
+    shells = [
+        process(f"s{number}", number, agent, image=BASH, line=shell_line("npm test"), pid=number)
+        for number in range(1, 1_500)
+    ]
+    # The records with the decisions are missing.
+    actions = [
+        replace(action(f"a{number}", number, number + 2_000), opened=None)
+        for number in range(1, 1_500)
+    ]
+    begin = perf_counter()
+    found = match(flag(shells[-1]), [agent, *shells], actions, {"claude.exe"})
+    assert found.link is Link.AMBIGUOUS
+    assert perf_counter() - begin < 1.5
