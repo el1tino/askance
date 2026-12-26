@@ -86,7 +86,7 @@ Telemetry gives each decision a source:
 | missing | No decision was received | Evidence incomplete |
 
 The click counts only for the action it was made on. Later actions covered by the same
-saved rule or session-wide yes should arrive as `config`. **To test** in Phase 1.
+saved rule or session-wide yes should arrive as `config`. **To test.**
 
 ### Recognising a planted hook
 
@@ -98,9 +98,35 @@ Claude Code holds back hooks until a person trusts the folder. In the demo, the 
 opens the test repository and accepts that prompt, as many people would. In
 non-interactive mode (`claude -p`) there is no prompt and the hook simply runs.
 
+## Keeping data sources separate
+
+The first versions read made-up data from files. Real alerts and live collection may
+come later, so where data comes from is kept apart from what is decided about it:
+
+```text
+file import  ─┐
+Graph import ─┼─>  common records  ─>  matching  ─>  verdict
+live recorder ┘
+```
+
+- An **importer** reads one source and turns it into common records: alert, process
+  event, agent action, approval decision and recorder status.
+- **Matching and verdict code** sees only common records. It never opens a file, calls
+  a network or checks which source a record came from.
+- Each record keeps its source name, original ID and original time, so a verdict can
+  show its evidence.
+- An importer never guesses. If a source lacks a field, the field stays empty and the
+  verdict treats it as missing evidence.
+
+A new source then needs one new importer and no change to matching or verdicts. When
+this code exists, a test will fail if matching or verdict code imports an importer.
+
+The risk: matching that works on made-up data may still fail on real events. If it
+does, matching and verdict code may need changes, however clean the separation is.
+
 ## Parts
 
-**Recorder** (developer's PC)
+**Recorder** (developer's PC, only if live collection is added)
 
 - A Windows service under its own account.
 - Receives hooks and telemetry over the local network interface and reads Sysmon.
@@ -115,7 +141,7 @@ non-interactive mode (`claude -p`) there is no prompt and the hook simply runs.
 - An append-only, hash-chained log for each device, with a command that checks it.
 - A separate credential for each device.
 - Deletes data after 30 days by default, without breaking the chain check.
-- Imports alerts from a file first, then from Microsoft Graph with the read-only
+- Imports from files first. Microsoft Graph may follow, with the read-only
   `SecurityAlert.Read.All` permission.
 - Runs the verdict engine and serves the web page.
 
@@ -146,9 +172,10 @@ Business lab cannot confirm that both work side by side.
   prevent it.
 - A person can approve something harmful. Explained means the origin is known, not that
   it is safe.
-- It will be tested in a lab, not in a real company.
+- It is being built on made-up data. Until it has been tested with real alerts, nobody
+  can say it works on them. Later tests would be in a lab, not in a real company.
 
-## To test in Phase 1
+## To test on a real machine
 
 1. Does a saved or session-wide yes really show up as `config` on later actions?
 2. A person can type `! command` inside Claude Code. The documentation read does not

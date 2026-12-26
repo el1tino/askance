@@ -4,7 +4,7 @@ This builds one Windows 11 virtual machine with Sysmon and Claude Code. Every te
 inside it, never on your main PC.
 
 **Do not start the Defender for Business trial yet.** It is time-limited and is only
-needed later in Phase 1.
+needed for testing with a real alert.
 
 > These steps have not been run yet. The Windows, Sysmon and Claude Code commands come
 > from the official documentation. The VirtualBox and Windows setup screens are
