@@ -102,8 +102,14 @@ recorded command:
 
 - **Same text:** the link is confirmed.
 - **Different text:** not this action.
-- **Cannot be compared**, because the record has no command or it cannot be unwrapped:
-  the link is unconfirmed. It can support Agent action, needs review, but never Explained.
+- **Cannot be confirmed:** the record has no command, the command sits in a wrapper Askance
+  does not know completely, or Sysmon changed or cut the text. The link is unconfirmed. It
+  can support Agent action, needs review, but never Explained.
+
+If one action seems to have started two shells, at least one of them is not explained by
+it, so neither link is confirmed.
+
+This was tested on real Sysmon records: see [Matching test](MATCHING.md).
 
 Telemetry contains the full Bash command only when `OTEL_LOG_TOOL_DETAILS=1` is set. The
 documentation lists no such field for the PowerShell tool, so those actions may need hook
@@ -167,7 +173,7 @@ Everything is Python.
   clearly labelled as a stand-in plays the part of the agent and starts harmless commands
   through the same shells Claude Code uses.
 
-Only the stand-in's own processes are kept from those logs, with computer and user names
+Only processes started by the test are kept from those logs, with computer and user names
 replaced. No API keys or logins are used.
 
 What this can show: that matching works on real Windows process chains and real Sysmon
@@ -206,9 +212,13 @@ made-up parts. Only a test with a real alert can show that.
 4. Microsoft's test command keeps its PowerShell window open. The agent may wait for it
    until a timeout, which would leave the action's window open for a long time.
 5. Defender may not raise a new alert for every repeat of the same test.
-6. How closely do the start times from Defender, Sysmon and Claude Code agree?
+6. How closely do Defender's start times agree with Sysmon's? Windows' own start times
+   differed from Sysmon's by 1 ms at most.
 7. How exactly does Claude Code wrap commands on Windows? The wrapper has only been seen
-   on Linux.
+   on Linux, where it was longer than the one Askance knows. Until the Windows one is known
+   too, real links would come out unconfirmed, so nothing could be Explained.
+8. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
+   a program. Such an action has no process, which is not suspicious.
 
 ## Later
 
