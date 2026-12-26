@@ -23,10 +23,10 @@ from askance.importers.sysmon import read_sysmon
 
 HERE = Path(__file__).parent
 AGENT_NAME = "standin-agent.exe"
+# The same command as in docs/IMPORT.md, so that it is tested.
 EXPORT = """
-$log = 'Microsoft-Windows-Sysmon/Operational'
-$events = Get-WinEvent -LogName $log -Oldest | ForEach-Object { $_.ToXml() }
-[IO.File]::WriteAllText($env:ASKANCE_RAW, '<Events>' + ($events -join '') + '</Events>')
+Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -Oldest |
+  ForEach-Object { $_.ToXml() } | Set-Content sysmon.xml -Encoding utf8
 """
 
 
@@ -54,15 +54,15 @@ def main(work: Path, result: Path) -> None:
     wait_for(lambda: all((leaves / f"{label}.json").exists() for label in labels))
     time.sleep(3)  # Let Sysmon finish writing.
 
-    raw = work / "raw.xml"
+    raw = work / "sysmon.xml"
     subprocess.run(
         ["powershell.exe", "-NoProfile", "-Command", EXPORT],
-        env=os.environ | {"ASKANCE_RAW": str(raw)},
+        cwd=work,
         check=True,
     )
     reading = read_sysmon(raw)
     print(f"The whole Sysmon log: {len(reading.records)} process starts, gaps: {reading.gaps}")
-    text = raw.read_text(encoding="utf-8")
+    text = f"<Events>{raw.read_text(encoding='utf-8-sig')}</Events>"
     cleaned = clean(
         text,
         root=own_guid(text),

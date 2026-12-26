@@ -61,3 +61,21 @@ jobs:
       - name: Check the matching
         shell: pwsh
         run: uv run --no-sync python lab/matching/check.py "$env:RUNNER_TEMP\capture"
+      # Prints only counts, times and gaps, nothing from the log itself.
+      - name: Check that gaps in a real log are noticed
+        shell: powershell
+        run: |
+          $log = 'Microsoft-Windows-Sysmon/Operational'
+          Stop-Service Sysmon
+          cmd /c "echo nobody sees this" | Out-Null
+          Start-Service Sysmon
+          Start-Sleep -Seconds 3
+          $events = Get-WinEvent -LogName $log -Oldest
+          $events | ForEach-Object { $_.ToXml() } | Set-Content "$env:RUNNER_TEMP\stopped.xml" -Encoding utf8
+          $events | Where-Object { $_.RecordId -ne $events[20].RecordId } |
+            ForEach-Object { $_.ToXml() } | Set-Content "$env:RUNNER_TEMP\hole.xml" -Encoding utf8
+          uv run --no-sync askance inspect --sysmon "$env:RUNNER_TEMP\stopped.xml" | Tee-Object -Variable stopped
+          uv run --no-sync askance inspect --sysmon "$env:RUNNER_TEMP\hole.xml" | Tee-Object -Variable hole
+          if (-not ($stopped -match 'GAP: Sysmon was stopped')) { throw 'the stop was not noticed' }
+          if ($stopped -match 'missing') { throw 'a gap was reported that is not there' }
+          if (-not ($hole -match 'GAP: 1 Sysmon record is missing')) { throw 'the missing record was not noticed' }
