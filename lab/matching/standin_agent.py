@@ -1,15 +1,18 @@
 """STAND-IN FOR AN AI CODING AGENT. This is not Claude Code and contains no AI.
 
 It starts harmless commands through the shells and in the kind of wrapper Claude Code
-uses, and writes telemetry with the documented field names. The Windows wrapper is
-modelled on the one seen on Linux.
+uses. It writes telemetry and hook records with the documented field names, in the form
+the OpenTelemetry Collector's file exporter uses. The Windows wrapper is modelled on the
+one seen on Linux.
 
 It also writes truth.json: which action really started which process. The matching code
 never sees that file.
 """
 
+import base64
 import json
 import os
+import secrets
 import subprocess
 import sys
 import threading
@@ -21,6 +24,7 @@ from typing import Any
 BASH = r"C:\Program Files\Git\bin\bash.exe"
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 LEAF = "python lab/matching/leaf.py"
+SESSION = "standin-session"
 WHO_AM_I = (
     "$p = Get-Process -Id $PID; "
     "@{label=$env:ASKANCE_LABEL; pid=$PID; started=$p.StartTime.ToUniversalTime().ToString('o')}"
@@ -33,19 +37,48 @@ class StandIn:
         self.folder = folder
         self.lock = threading.Lock()
         self.count = 0
+        self.sequence = 0
         self.truth: list[dict[str, Any]] = []
         snapshot = folder / "shell-snapshots" / "snapshot-bash-standin.sh"
         snapshot.parent.mkdir()
         snapshot.write_text("# empty\n", encoding="utf-8")
         self.source = "/" + snapshot.as_posix().replace(":", "", 1)
         self.telemetry = (folder / "telemetry.jsonl").open("w", encoding="utf-8", newline="\n")
+        self.hooks = (folder / "hooks.jsonl").open("w", encoding="utf-8", newline="\n")
 
-    def log(self, name: str, **attributes: object) -> None:
-        now = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    def log(self, name: str, **attributes: str) -> None:
         with self.lock:
-            line = {"event.name": name, "event.timestamp": now, **attributes}
-            self.telemetry.write(json.dumps(line, ensure_ascii=False) + "\n")
+            now = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            standard = {"event.name": name, "event.timestamp": now, "session.id": SESSION}
+            values = [
+                {"key": key, "value": {"stringValue": value}}
+                for key, value in (standard | attributes).items()
+            ]
+            values.append({"key": "event.sequence", "value": {"intValue": str(self.sequence)}})
+            self.sequence += 1
+            service = [{"key": "service.name", "value": {"stringValue": "standin-agent"}}]
+            batch = {
+                "resourceLogs": [
+                    {
+                        "resource": {"attributes": service},
+                        "scopeLogs": [{"logRecords": [{"attributes": values}]}],
+                    }
+                ]
+            }
+            self.telemetry.write(json.dumps(batch, ensure_ascii=False) + "\n")
             self.telemetry.flush()
+
+    def hook(self, tool: str, command: str, action_id: str) -> None:
+        record = {
+            "session_id": SESSION,
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool,
+            "tool_input": {"command": command},
+            "tool_use_id": action_id,
+        }
+        with self.lock:
+            self.hooks.write(json.dumps(record, ensure_ascii=False) + "\n")
+            self.hooks.flush()
 
     def wrap(self, command: str, before: str = "") -> list[str]:
         quoted = command.replace("'", "'\"'\"'")
@@ -70,13 +103,16 @@ class StandIn:
         with self.lock:
             self.count += 1
             action_id = f"toolu_standin_{self.count:02}"
+        self.hook(tool, command, action_id)
+        # The documentation lists no command for PowerShell, so leave it out here too.
+        details = {"full_command": command} if tool == "Bash" else {}
         self.log(
             "tool_decision",
             tool_use_id=action_id,
             tool_name=tool,
             decision=decision,
             source=source,
-            tool_parameters=json.dumps({"full_command": command}, ensure_ascii=False),
+            tool_parameters=json.dumps(details, ensure_ascii=False),
         )
         return action_id
 
@@ -192,9 +228,34 @@ def controls(agent: StandIn) -> None:
     agent.expect("control", title, "ambiguous", {twin: [twin] for twin in twins})
 
 
+def planted_secrets(agent: StandIn) -> None:
+    """Fake secrets in different quotings. Never printed and never kept as test data."""
+
+    def fake() -> str:
+        return "Fake" + secrets.token_hex(8)
+
+    shaped = "gh" + "p_" + secrets.token_hex(20)
+    quoted = f"it's-{fake()}"
+    planted = [fake() for _ in range(4)]
+    encoded = base64.b64encode(f"{LEAF} --password {planted[3]}".encode("utf-16-le")).decode()
+    commands = [
+        (f"API_KEY={planted[0]} {LEAF} --password '{planted[1]}' && echo {planted[0]}", "Bash"),
+        (f'{LEAF} --token "{quoted}" {shaped}', "Bash"),
+        (f"{LEAF} --url https://dev:{planted[2]}@127.0.0.1/ --note '100% \"sure\"'", "Bash"),
+        (f"powershell -NoProfile -EncodedCommand {encoded}", "Bash"),
+        (f"$env:CLIENT_SECRET = '{planted[1]}'; {LEAF} \"{planted[2]}\"", "PowerShell"),
+    ]
+    for command, tool in commands:
+        agent.expect("secret", "", "confirmed", {(done := agent.act(command, tool)): [done]})
+    values = [*planted, quoted, quoted[5:], shaped, encoded]
+    (agent.folder / "planted.json").write_text(json.dumps(values), encoding="utf-8")
+
+
 if __name__ == "__main__":
     standin = StandIn(Path(sys.argv[1]))
     ten_runs(standin)
     controls(standin)
+    if "--secrets" in sys.argv:
+        planted_secrets(standin)
     text = json.dumps(standin.truth, indent=2) + "\n"
     (standin.folder / "truth.json").write_text(text, encoding="utf-8")

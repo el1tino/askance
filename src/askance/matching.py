@@ -45,7 +45,9 @@ def match(
     found = [
         process
         for process in by_guid.values()
-        if process.pid == flagged.pid and abs(process.started - flagged.started) <= START_TOLERANCE
+        if process.pid == flagged.pid
+        and abs(process.started - flagged.started) <= START_TOLERANCE
+        and _same_computer(process.computer, flagged.computer)
     ]
     if len(found) != 1:
         return Match(Link.NOT_RECORDED)
@@ -80,10 +82,22 @@ def match(
 
 def _fit(action: AgentAction, child: ProcessStart) -> Text:
     """Compare time first, then text. Outside the action's window nothing fits."""
-    if child.started < action.opened - CLOCK_STEP:
+    if not _same_computer(action.computer, child.computer):
+        return Text.DIFFERENT
+    if action.opened is not None and child.started < action.opened - CLOCK_STEP:
         return Text.DIFFERENT
     if action.closed is not None and child.started > action.closed:
         return Text.DIFFERENT
     if child.command_line_cut:
         return Text.UNKNOWN
-    return compare(action.command, child.image, child.command_line)
+    text = compare(action.command, child.image, child.command_line)
+    if action.opened is None and text is Text.SAME:
+        return Text.UNKNOWN  # It may have run at another time.
+    return text
+
+
+def _same_computer(one: str | None, other: str | None) -> bool:
+    """Compare short names. A source that does not name the computer rules nothing out."""
+    if not one or not other:
+        return True
+    return one.split(".")[0].lower() == other.split(".")[0].lower()

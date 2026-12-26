@@ -1,6 +1,8 @@
 """Run the stand-in agent on a throwaway Windows machine and save a cleaned capture.
 
-Usage: python capture.py WORK_FOLDER RESULT_FOLDER
+Usage: python capture.py WORK_FOLDER RESULT_FOLDER [--secrets]
+
+With --secrets the stand-in also runs commands with fake secrets in them.
 """
 
 import json
@@ -12,15 +14,18 @@ import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from clean import NS, clean
 from standin_agent import BASH, LEAF
 
+from askance.importers.sysmon import read_sysmon
+
 HERE = Path(__file__).parent
 AGENT_NAME = "standin-agent.exe"
 EXPORT = """
-$filter = @{LogName='Microsoft-Windows-Sysmon/Operational'; Id=1,5}
-$events = Get-WinEvent -FilterHashtable $filter -Oldest | ForEach-Object { $_.ToXml() }
+$log = 'Microsoft-Windows-Sysmon/Operational'
+$events = Get-WinEvent -LogName $log -Oldest | ForEach-Object { $_.ToXml() }
 [IO.File]::WriteAllText($env:ASKANCE_RAW, '<Events>' + ($events -join '') + '</Events>')
 """
 
@@ -36,7 +41,7 @@ def main(work: Path, result: Path) -> None:
     shutil.copyfile(python, agent)
     os.environ["PATH"] = f"{python.parent}{os.pathsep}{os.environ['PATH']}"
     os.environ["ASKANCE_OUT"] = str(leaves)
-    running = subprocess.Popen([agent, HERE / "standin_agent.py", work])
+    running = subprocess.Popen([agent, HERE / "standin_agent.py", work, *sys.argv[3:]])
 
     wait_for(lambda: (work / "person-now").exists() or running.poll() is not None)
     terminal = os.environ | {"ASKANCE_LABEL": "person"}
@@ -55,6 +60,8 @@ def main(work: Path, result: Path) -> None:
         env=os.environ | {"ASKANCE_RAW": str(raw)},
         check=True,
     )
+    reading = read_sysmon(raw)
+    print(f"The whole Sysmon log: {len(reading.records)} process starts, gaps: {reading.gaps}")
     text = raw.read_text(encoding="utf-8")
     cleaned = clean(
         text,
@@ -63,18 +70,32 @@ def main(work: Path, result: Path) -> None:
         user=os.environ["USERNAME"],
     )
     save(result / "sysmon.xml", cleaned)
-    save(result / "telemetry.jsonl", (work / "telemetry.jsonl").read_text(encoding="utf-8"))
-    save(result / "truth.json", (work / "truth.json").read_text(encoding="utf-8"))
+    for name in ("telemetry.jsonl", "hooks.jsonl", "truth.json"):
+        save(result / name, (work / name).read_text(encoding="utf-8"))
+    if (work / "planted.json").exists():
+        save(result / "planted.json", (work / "planted.json").read_text(encoding="utf-8"))
     records = [json.loads((leaves / f"{label}.json").read_text("utf-8-sig")) for label in labels]
-    alerts = [
-        {
-            "label": record["label"],
-            "processId": record["pid"],
-            "processCreationDateTime": record["started"],
-        }
-        for record in records
-    ]
-    save(result / "alerts.json", json.dumps(alerts, indent=2) + "\n")
+    alerts = [made_up_alert(record) for record in records]
+    save(result / "alerts.json", json.dumps({"value": alerts}, indent=2) + "\n")
+
+
+def made_up_alert(record: dict[str, Any]) -> dict[str, Any]:
+    """In the form Microsoft Graph returns, for a process Defender never complained about."""
+    return {
+        "id": record["label"],
+        "title": "Made-up alert",
+        "evidence": [
+            {
+                "@odata.type": "#microsoft.graph.security.deviceEvidence",
+                "deviceDnsName": "dev-pc.example.com",
+            },
+            {
+                "@odata.type": "#microsoft.graph.security.processEvidence",
+                "processId": record["pid"],
+                "processCreationDateTime": record["started"],
+            },
+        ],
+    }
 
 
 def own_guid(text: str) -> str:
@@ -82,7 +103,9 @@ def own_guid(text: str) -> str:
     guid = ""
     for event in ET.fromstring(text):  # noqa: S314 (our own runner's log)
         data = {field.get("Name"): field.text or "" for field in event.iter(f"{NS}Data")}
-        if data["ProcessId"] == str(os.getpid()) and "capture.py" in data.get("CommandLine", ""):
+        if data.get("ProcessId") == str(os.getpid()) and "capture.py" in data.get(
+            "CommandLine", ""
+        ):
             guid = data["ProcessGuid"]
     return guid
 

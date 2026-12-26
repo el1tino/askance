@@ -39,6 +39,8 @@ def process(
         command_line=line,
         parent_guid=parent.guid if parent else None,
         parent_image=parent.image if parent else EXPLORER,
+        record_id=guid,
+        computer="DEV-PC",
     )
 
 
@@ -198,9 +200,36 @@ def test_two_records_that_fit_the_alert_equally_are_not_guessed() -> None:
     assert result.link is Link.NOT_RECORDED
 
 
+def test_an_action_without_a_decision_gives_an_unconfirmed_link() -> None:
+    late = replace(action("a", 0, 20), opened=None)
+    assert find(leaf, [agent, shell, tool, leaf], [late]).link is Link.UNCONFIRMED
+    over = replace(action("a", 0, 5), opened=None)
+    assert find(leaf, [agent, shell, tool, leaf], [over]).link is Link.NO_ACTION
+
+
+def test_a_process_on_another_computer_is_not_the_flagged_one() -> None:
+    elsewhere = replace(flag(leaf), computer="other-pc.example.com")
+    records = [agent, shell, tool, leaf]
+    result = match(elsewhere, records, [action("a", 9, 20)], {"claude.exe"})
+    assert result.link is Link.NOT_RECORDED
+
+
+def test_short_and_long_computer_names_are_the_same_computer() -> None:
+    twin = replace(leaf, guid="twin", computer="OTHER-PC")
+    here = replace(flag(leaf), computer="dev-pc.example.com")
+    records = [agent, shell, tool, leaf, twin]
+    result = match(here, records, [action("a", 9, 20)], {"claude.exe"})
+    assert result.link is Link.CONFIRMED
+
+
+def test_an_action_on_another_computer_does_not_fit() -> None:
+    elsewhere = replace(action("a", 9, 20), computer="OTHER-PC")
+    assert find(leaf, [agent, shell, tool, leaf], [elsewhere]).link is Link.NO_ACTION
+
+
 def test_a_loop_in_the_records_does_not_hang() -> None:
-    a = ProcessStart("a", 1, at(1), NODE, "", "b", NODE)
-    b = ProcessStart("b", 2, at(1), NODE, "", "a", NODE)
+    a = replace(process("a", 1, None), parent_guid="b", parent_image=NODE)
+    b = replace(process("b", 1, a))
     assert find(a, [a, b], []).link is Link.NO_AGENT
 
 

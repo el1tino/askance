@@ -1,34 +1,89 @@
-"""Read process starts from a Sysmon log exported as XML."""
+"""Read process starts from a Sysmon log saved as XML.
+
+The log must be exported whole for its time range. Sysmon numbers its records, so records
+that were filtered out look the same as records that were deleted: both are a gap.
+"""
 
 import xml.etree.ElementTree as ET
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from askance.records import ProcessStart
+from askance.importers.common import ImportProblem, Reading, count, read_text, read_time
+from askance.records import Gap, ProcessStart
 
 _NS = "{http://schemas.microsoft.com/win/2004/08/events/event}"
+_PROVIDER = "Microsoft-Windows-Sysmon"
 _PROCESS_START = "1"
+_STATE_CHANGED = "4"
 _NO_GUID = "{00000000-0000-0000-0000-000000000000}"
 # Sysmon keeps about 30,500 characters of a command line and puts "..." after them.
 _CUT_LENGTH = 30_000
 
 
-def read_process_starts(path: Path) -> list[ProcessStart]:
-    text = path.read_text(encoding="utf-8-sig")
+@dataclass(frozen=True, slots=True)
+class _Event:
+    number: int
+    kind: str
+    time: datetime
+    computer: str
+    data: dict[str, str]
+
+
+def read_sysmon(path: Path) -> Reading[ProcessStart]:
+    events = [_event(path, element) for element in _parse(path) if _is_sysmon(element)]
+    if not events:
+        raise ImportProblem(f"{path.name}: there are no Sysmon events in this file")
+    return Reading(
+        records=tuple(_process(path, event) for event in events if event.kind == _PROCESS_START),
+        first=min(event.time for event in events),
+        last=max(event.time for event in events),
+        gaps=tuple(_gaps(events)),
+    )
+
+
+def _parse(path: Path) -> list[ET.Element]:
+    text = read_text(path)
     if "<!DOCTYPE" in text:
         # A small file with its own definitions can expand until memory runs out.
-        raise ValueError(f"{path.name}: a Sysmon export has no DOCTYPE, refusing to read it")
-    return [
-        _process_start(event)
-        for event in ET.fromstring(text).iter(f"{_NS}Event")  # noqa: S314 (checked above)
-        if event.findtext(f"{_NS}System/{_NS}EventID") == _PROCESS_START
-    ]
-
-
-def _process_start(event: ET.Element) -> ProcessStart:
-    data = {field.get("Name"): field.text or "" for field in event.iter(f"{_NS}Data")}
+        raise ImportProblem(f"{path.name}: a Sysmon export has no DOCTYPE, refusing to read it")
+    if text.lstrip().startswith("<Event "):  # wevtutil leaves out the outer element.
+        text = f"<Events>{text}</Events>"
     try:
-        parent_guid = data["ParentProcessGuid"]
+        return list(ET.fromstring(text).iter(f"{_NS}Event"))  # noqa: S314 (checked above)
+    except ET.ParseError as error:
+        raise ImportProblem(f"{path.name}: this is not valid XML ({error})") from error
+
+
+def _is_sysmon(element: ET.Element) -> bool:
+    provider = element.find(f"{_NS}System/{_NS}Provider")
+    return provider is not None and provider.get("Name") == _PROVIDER
+
+
+def _event(path: Path, element: ET.Element) -> _Event:
+    system = element.find(f"{_NS}System")
+    number = element.findtext(f"{_NS}System/{_NS}EventRecordID")
+    try:
+        assert system is not None  # noqa: S101 (_is_sysmon found the provider in it)
+        created = system.find(f"{_NS}TimeCreated")
+        return _Event(
+            number=int(number or ""),
+            kind=system.findtext(f"{_NS}EventID") or "",
+            time=read_time(created.get("SystemTime") if created is not None else ""),
+            computer=system.findtext(f"{_NS}Computer") or "",
+            data={
+                field.get("Name", ""): field.text or ""
+                for field in element.iter(f"{_NS}Data")
+            },
+        )  # fmt: skip
+    except (ValueError, TypeError) as error:
+        raise ImportProblem(f"{path.name}: Sysmon record {number}: {error}") from error
+
+
+def _process(path: Path, event: _Event) -> ProcessStart:
+    data = event.data
+    try:
         logged = data["CommandLine"]
         return ProcessStart(
             guid=data["ProcessGuid"],
@@ -36,9 +91,40 @@ def _process_start(event: ET.Element) -> ProcessStart:
             started=datetime.fromisoformat(data["UtcTime"]).replace(tzinfo=UTC),
             image=data["Image"],
             command_line=logged.replace("%%", "%"),  # Sysmon doubles every one.
-            parent_guid=None if parent_guid == _NO_GUID else parent_guid,
+            parent_guid=None
+            if data["ParentProcessGuid"] == _NO_GUID
+            else data["ParentProcessGuid"],
             parent_image=data["ParentImage"],
+            record_id=str(event.number),
+            computer=event.computer,
             command_line_cut=len(logged) > _CUT_LENGTH and logged.endswith("..."),
         )
     except KeyError as missing:
-        raise ValueError(f"Sysmon process start without the field {missing}") from missing
+        problem = f"Sysmon record {event.number}: the field {missing} is missing"
+        raise ImportProblem(f"{path.name}: {problem}") from missing
+    except ValueError as error:
+        raise ImportProblem(f"{path.name}: Sysmon record {event.number}: {error}") from error
+
+
+def _gaps(events: list[_Event]) -> list[Gap]:
+    computers: dict[str, list[_Event]] = defaultdict(list)
+    for event in sorted(events, key=lambda event: event.number):
+        computers[event.computer].append(event)
+
+    gaps = []
+    for ordered in computers.values():
+        stopped: datetime | None = None
+        for before, event in zip([None, *ordered], ordered, strict=False):
+            if before is not None and event.number > before.number + 1:
+                missing = count(event.number - before.number - 1, "Sysmon record")
+                verb = "is" if missing.startswith("1 ") else "are"
+                gaps.append(Gap(before.time, event.time, f"{missing} {verb} missing"))
+            state = event.data.get("State") if event.kind == _STATE_CHANGED else None
+            if state == "Stopped" and stopped is None:
+                stopped = event.time
+            elif state == "Started" and stopped is not None:
+                gaps.append(Gap(stopped, event.time, "Sysmon was stopped"))
+                stopped = None
+        if stopped is not None:
+            gaps.append(Gap(stopped, None, "Sysmon was stopped"))
+    return gaps

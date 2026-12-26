@@ -6,20 +6,25 @@ Usage: python check.py RESULT_FOLDER
 import json
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
-from askance.importers.sysmon import read_process_starts
-from askance.importers.telemetry import read_actions
+from askance.importers import read_evidence
 from askance.matching import Link, Match, match
-from askance.records import FlaggedProcess
+from askance.records import Evidence, Source
 
 AGENT_NAMES = {"standin-agent.exe"}
+FILES = {
+    Source.ALERT: "alerts.json",
+    Source.TELEMETRY: "telemetry.jsonl",
+    Source.SYSMON: "sysmon.xml",
+    Source.HOOKS: "hooks.jsonl",
+}
 
 
 @dataclass(frozen=True)
 class Outcome:
-    kind: str  # "run" must link; "control" must not give a confirmed link.
+    kind: str  # "run" and "secret" must link; "control" must not give a confirmed link.
     number: int
     title: str
     expected: Link
@@ -30,7 +35,7 @@ class Outcome:
 
 def evaluate(folder: Path) -> list[Outcome]:
     truth = json.loads((folder / "truth.json").read_text(encoding="utf-8"))
-    found = find_all(folder)
+    found = find_all(read(folder))
     outcomes = []
     for item in truth:
         expected = Link(item["link"])
@@ -57,30 +62,23 @@ def is_right(result: Match, expected: Link, actions: list[str]) -> bool:
     return result.link is expected and candidates == set(actions)
 
 
-def find_all(folder: Path) -> dict[str, Match]:
-    processes = read_process_starts(folder / "sysmon.xml")
-    actions = read_actions(folder / "telemetry.jsonl")
-    return {
-        label: match(flagged, processes, actions, AGENT_NAMES)
-        for label, flagged in read_alerts(folder).items()
-    }
+def read(folder: Path) -> Evidence:
+    return read_evidence({source: folder / name for source, name in FILES.items()})
 
 
-def read_alerts(folder: Path) -> dict[str, FlaggedProcess]:
-    alerts = json.loads((folder / "alerts.json").read_text(encoding="utf-8"))
+def find_all(evidence: Evidence) -> dict[str, Match]:
     return {
-        alert["label"]: FlaggedProcess(
-            pid=alert["processId"],
-            started=datetime.fromisoformat(alert["processCreationDateTime"]),
+        alert.alert_id or "": match(
+            alert.processes[0], evidence.processes, evidence.actions, AGENT_NAMES
         )
-        for alert in alerts
+        for alert in evidence.alerts
     }
 
 
-def clocks(folder: Path) -> str:
+def clocks(evidence: Evidence) -> str:
     """How far apart are the clocks really? The limits in matching.py depend on it."""
-    alerts = read_alerts(folder)
-    found = find_all(folder)
+    alerts = {alert.alert_id: alert.processes[0] for alert in evidence.alerts}
+    found = find_all(evidence)
     start = [
         abs(result.chain[0].started - alerts[label].started)
         for label, result in found.items()
@@ -89,13 +87,21 @@ def clocks(folder: Path) -> str:
     delay = [
         result.agent_child.started - result.candidates[0].opened
         for result in found.values()
-        if result.agent_child and result.link is Link.CONFIRMED
+        if result.agent_child and result.link is Link.CONFIRMED and result.candidates[0].opened
     ]
     ms = timedelta(milliseconds=1)
     return (
         f"Alert and Sysmon start times differ by {max(start) / ms:.1f} ms at most.\n"
         f"From decision to process start: {min(delay) / ms:.0f} to {max(delay) / ms:.0f} ms."
     )
+
+
+def planted_secrets(folder: Path, evidence: Evidence) -> tuple[int, int, int]:
+    """How many secrets were planted, were in the files before, and are left after import."""
+    values = json.loads((folder / "planted.json").read_text(encoding="utf-8"))
+    before = "".join((folder / name).read_text(encoding="utf-8") for name in FILES.values())
+    after = repr(evidence)
+    return len(values), sum(v in before for v in values), sum(v in after for v in values)
 
 
 def main(folder: Path) -> int:
@@ -111,8 +117,18 @@ def main(folder: Path) -> int:
     others = [item.right for item in outcomes if item.kind == "control"]
     print(f"\n{sum(runs)} of {len(runs)} runs linked correctly.")
     print(f"{sum(others)} of {len(others)} controls answered correctly.")
-    print(clocks(folder))
-    return 0 if len(runs) == 10 and all(runs) and all(others) else 1
+    evidence = read(folder)
+    print(clocks(evidence))
+    for file in evidence.files:
+        print(f"{file.name}: {file.records} records, gaps: {file.gaps or 'none'}")
+    fine = len(runs) == 10 and all(runs) and all(others)
+    if (folder / "planted.json").exists():
+        planted, before, left = planted_secrets(folder, evidence)
+        linked = [item.right for item in outcomes if item.kind == "secret"]
+        print(f"\n{planted} fake secrets planted, {before} of them readable in the files.")
+        print(f"{left} left after import. {sum(linked)} of {len(linked)} of their commands linked.")
+        fine = fine and before == planted and left == 0 and all(linked)
+    return 0 if fine else 1
 
 
 if __name__ == "__main__":
