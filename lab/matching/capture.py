@@ -57,12 +57,7 @@ def main(work: Path, result: Path) -> None:
     wait_for(lambda: all((leaves / f"{label}.json").exists() for label in labels))
     time.sleep(3)  # Let Sysmon finish writing.
 
-    raw = work / "sysmon.xml"
-    subprocess.run(
-        ["powershell.exe", "-NoProfile", "-Command", EXPORT],
-        cwd=work,
-        check=True,
-    )
+    raw = export(work)
     reading = read_sysmon(raw)
     print(f"The whole Sysmon log: {len(reading.records)} process starts, gaps: {reading.gaps}")
     print(f"Process IDs used again within a second: {used_twice(reading.records)}")
@@ -81,6 +76,12 @@ def main(work: Path, result: Path) -> None:
     records = [json.loads((leaves / f"{label}.json").read_text("utf-8-sig")) for label in labels]
     alerts = [made_up_alert(record) for record in records]
     save(result / "alerts.json", json.dumps({"value": alerts}, indent=2) + "\n")
+
+
+def export(work: Path) -> Path:
+    """Save the whole Sysmon log."""
+    subprocess.run(["powershell.exe", "-NoProfile", "-Command", EXPORT], cwd=work, check=True)
+    return work / "sysmon.xml"
 
 
 def used_twice(starts: Iterable[ProcessStart]) -> int:

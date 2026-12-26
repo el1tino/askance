@@ -334,7 +334,7 @@ made-up parts. Only a test with a real alert can show that.
    ([one](https://github.com/anthropics/claude-code/issues/62348),
    [two](https://github.com/anthropics/claude-code/issues/98146)), it starts PowerShell with an
    encoded command to check commands before it asks, and Defender has raised alerts about that.
-   Its command line changes each time, so the exact list of helpers cannot hold it yet.
+   If its command line differs each time, the list of exact command lines cannot hold it.
 9. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
    a program. Such an action has no process, which is not suspicious.
 

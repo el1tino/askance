@@ -65,6 +65,10 @@ jobs:
         run: |
           cd "$env:RUNNER_TEMP\capture"
           uv run --no-sync --project "$env:GITHUB_WORKSPACE" askance verdict --alert alerts.json --telemetry telemetry.jsonl --sysmon sysmon.xml --hooks hooks.jsonl --agent standin-agent.exe --protected alert telemetry sysmon hooks
+      # Prints only counts.
+      - name: Check that Sysmon records every start on a busy machine
+        shell: pwsh
+        run: uv run --no-sync python lab/matching/many_starts.py "$env:RUNNER_TEMP\many"
       # Prints only counts, times and gaps, nothing from the log itself.
       - name: Check that gaps in a real log are noticed
         shell: powershell
