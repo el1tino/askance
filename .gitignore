@@ -1,0 +1,29 @@
+# Private notes and local settings
+*.local.md
+.claude/settings.local.json
+.env
+.env.*
+
+# Keys and certificates
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Real evidence never belongs in this repo. Test data is always made up.
+/captures/
+*.evtx
+*.etl
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+/dist/
