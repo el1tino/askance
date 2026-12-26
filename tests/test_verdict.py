@@ -104,7 +104,7 @@ def test_an_explained_verdict_says_what_the_person_did_not_see(judge: Judge) -> 
     [finding] = judge(scene).findings
     assert finding.verdict is Verdict.EXPLAINED
     assert any("npm test" in reason for reason in finding.reasons)
-    assert any("not shown to them" in reason for reason in finding.reasons)
+    assert any("Nobody was asked about it separately" in reason for reason in finding.reasons)
 
 
 def test_all_reasons_are_listed_not_only_the_first(judge: Judge) -> None:

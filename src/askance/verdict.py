@@ -228,8 +228,8 @@ def _what_happened(found: Match, child: ProcessStart) -> Iterator[str]:
     else:
         yield f"The agent started {started}."
     if len(found.chain) > 1:
-        note = " It was not shown to them." if clicked else ""
-        yield f"The flagged program, {_program(found.chain[0])}, was started below that.{note}"
+        note = " Nobody was asked about it separately." if clicked else ""
+        yield f"The flagged program, {_program(found.chain[0])}, was started by that command.{note}"
 
 
 def _check_evidence(

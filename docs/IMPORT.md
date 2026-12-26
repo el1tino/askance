@@ -12,6 +12,19 @@ uv run askance inspect \
 This shows what was read, what is missing and which action each flagged process fits. It
 gives no verdict. Files that are not named after `--protected` count as changeable.
 
+`askance verdict` takes the same options and gives a [verdict](VERDICTS.md) on every alert. It
+can also take a list of known helpers, with `--helpers helpers.toml`:
+
+```toml
+[[helper]]
+name = "Docs server"
+image = 'C:\Program Files\nodejs\node.exe'
+command_line = 'node C:\tools\docs-mcp\server.js'
+```
+
+Program and command line must be exactly as Sysmon shows them. Do not use a list from the
+developer's PC.
+
 ## Files
 
 | File | Needed | Format |
@@ -44,14 +57,23 @@ same as records someone deleted.
 | Sysmon was stopped or removed | "Sysmon was stopped", until it starts again |
 | Sysmon started, but nothing says when it had stopped, as after a crash | "Sysmon was not running, and no record says since when" |
 | Claude Code's event numbers skip | "2 telemetry events are missing", with the times around the hole |
+| Records go up in number but back in time | "the clock was set back", with the times that cannot be trusted |
 | Telemetry has no event numbers | "cannot be checked for gaps" |
 | A line is damaged | "line 7 cannot be read" |
 | A needed file was not given | "not given: the verdict can never be Explained" |
+
+Askance also keeps which time each file covers, for each computer and each run of the agent.
 
 If two sources disagree about a command or an approval, the field stays empty and a note
 says why. Askance does not pick a side.
 
 A damaged Sysmon or alert file is refused, with a message that says what is wrong.
+
+## What is decided before secrets are removed
+
+A placeholder could hide a path or change a command line. So two things are decided first, on
+the full text, and only the result is kept: what matches the
+[sensitive list](DESIGN.md#the-sensitive-list), and which programs are known helpers.
 
 ## Secrets
 
@@ -94,7 +116,9 @@ split at quotes, and a test with 3,000 random commands covers it.
   missed, so treat imported data as confidential.
 - A log cannot show that Sysmon was told to ignore some programs.
 - Records missing before the first or after the last record of a file are not reported as
-  a gap. Askance shows the time each file covers instead.
+  a gap. Askance keeps the time each file covers instead, and the verdict uses it.
+- A gap counts for every computer in the file. With files of several PCs, a gap on one can
+  keep an alert on another from being Explained.
 - Hook records carry no time and no number, so gaps in them cannot be found.
 - The alert and telemetry files in the tests are made up from the documentation. No real
   export has been read yet.

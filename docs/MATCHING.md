@@ -28,7 +28,7 @@ So this shows that the matching works on real process chains and real Sysmon tim
 | 3. A command that starts other processes | confirmed |
 | 4. A background command, flagged after the action closed | confirmed |
 | 5. Two actions at the same time | both confirmed |
-| 6. The same command as run 1, again | confirmed |
+| 6. The same command as run 1, allowed by a rule | confirmed |
 | 7. The parent is gone before the alert | confirmed |
 | 8. Rejected first, then approved | confirmed |
 | 9. Quotes, symbols and several lines | confirmed |
@@ -37,7 +37,7 @@ So this shows that the matching works on real process chains and real Sysmon tim
 | Must not be confirmed | Answer |
 |---|---|
 | A planted hook runs during an approved action | no action |
-| A planted hook hides inside a copy of the approved command | unconfirmed |
+| A planted hook hides inside a copy of the approved command | no action |
 | A person runs the same command in a normal terminal | no agent |
 | Two identical commands at the same moment | ambiguous |
 
@@ -47,8 +47,8 @@ matching code never sees that file.
 The PowerShell actions get their command from the hook records, because the documentation
 lists no command field for them in the telemetry.
 
-Both rules are needed. On the same records, time alone gets 7 of 10 runs right and command
-text alone gets 8 of 10. Each also fails two of the four other cases.
+Both rules are needed. On the same records, time alone gets 7 of 10 runs and 2 of the 4 other
+cases right. Command text alone gets 8 of 10 runs right, because runs 1 and 6 have the same text.
 
 ## What failed first
 

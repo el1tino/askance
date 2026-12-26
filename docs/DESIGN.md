@@ -69,6 +69,48 @@ Rules:
 8. Askance never closes, changes or hides an alert.
 9. Every verdict shows its reasons, its evidence and what is missing.
 
+### How the rules are applied
+
+Askance checks these in order, and the first one that fits decides:
+
+| Check | Verdict |
+|---|---|
+| A needed file is missing | Not explained |
+| The flagged process is not clearly in the Sysmon log, or the alert names another program | Not explained |
+| The trail does not reach the agent, or the flagged program is the agent itself | Not explained |
+| No recorded action fits, but the program is a known helper | Agent action, needs review |
+| No recorded action fits, and the telemetry has a gap or does not cover that time | Not explained |
+| No recorded action fits, and the telemetry covers that time | Possible hijack |
+| An action fits, but a file has a gap or does not cover the whole time from the decision to the flagged process, or the records contradict each other | Not explained |
+| An action fits, but there is any doubt (below) | Agent action, needs review |
+| One action fits by time and text, and a person approved it | Explained |
+
+A doubt is any of these: the link is not confirmed, no person clicked yes, something matches
+the sensitive list, a needed file is changeable, the action has no result yet, a file does not
+name the computer, or the shell is not in one of the usual folders.
+
+If an alert is about several processes, the most cautious verdict counts: Possible hijack,
+then Not explained, then needs review, then Explained.
+
+The results: [Verdict test](VERDICTS.md).
+
+### The sensitive list
+
+The list is in [sensitive.py](../src/askance/sensitive.py). It covers the four kinds from rule
+6 and one more: **text a person cannot read**, such as Base64 commands or invisible characters.
+Nobody can approve what they cannot read.
+
+Askance checks the recorded command and every program the action started, not only the
+flagged one. It also uses what Defender says: an alert about credential access or persistence
+is never Explained, however harmless the command looks.
+
+### Known helpers
+
+The administrator gives Askance a list of programs the agent may start by itself, such as
+approved MCP servers. The program's full path and its exact command line must match. The list
+starts empty, and it must not come from the developer's PC. A known helper gives Agent action,
+needs review, because nobody approved that single start.
+
 ## Matching an alert to an action
 
 1. Take the process ID, start time, command line and parent from the alert.
@@ -109,8 +151,13 @@ recorded command:
 - **No decision in the telemetry:** nobody can say when the action was allowed to start, so
   the link is unconfirmed as well.
 
-If one action seems to have started two shells, at least one of them is not explained by
-it, so neither link is confirmed.
+One action starts one shell. If two shells have the same text, at least one of them is not
+explained by the action, so neither link is confirmed. If one shell has exactly the recorded
+text, another shell with that text **and more** is not from this action at all.
+
+The shell must be in a folder that only an administrator can change, such as
+`C:\Program Files\Git`. The agent looks for a shell by name, and a planted `bash.exe` could do
+anything with an approved command.
 
 This was tested on real Sysmon records: see [Matching test](MATCHING.md).
 
@@ -124,14 +171,20 @@ Telemetry gives each decision a source:
 
 | Source | Meaning | Askance treats it as |
 |---|---|---|
-| `user_temporary` | A person clicked yes, once or for the session | A person approved this action |
-| `user_permanent` | A person clicked "yes, and don't ask again" | A person approved this action |
+| `user_temporary` | A person clicked yes, once or for the session | A person approved this action, but only in an interactive session |
+| `user_permanent` | A person clicked "yes, and don't ask again" | A person approved this action, but only in an interactive session |
 | `config` | A rule, mode or earlier session-wide yes decided | Automatic |
 | `hook` | A hook decided | Automatic |
 | missing | No decision in the file | Evidence incomplete |
 
-The click counts only for the action it was made on. Later actions covered by the same
-saved rule or session-wide yes should arrive as `config`. **To test.**
+The click counts only for the action it was made on. In an interactive session, later actions
+covered by the same saved rule or session-wide yes arrive as `config`. **To test.**
+
+Without a person at the prompt (`claude -p` and the Agent SDK), the documentation says that
+Claude Code reports later actions under the same rule as if they had been clicked too. So a
+click counts only if the telemetry shows an interactive session: other events of the same
+program have a `query_source` that starts with `repl_main_thread`. Otherwise it is not clear
+whether a person approved, and the action needs review.
 
 ### Recognising a planted hook
 
@@ -206,13 +259,21 @@ made-up parts. Only a test with a real alert can show that.
 - Askance trusts the protected or changeable mark it is given.
 - A person can approve something harmful. Explained means the origin is known, not that
   it is safe.
+- Approving a command covers everything it starts. If a person approves `npm test` and a
+  package runs something harmful, that is still Explained, unless it matches the sensitive
+  list. The verdict says when nobody was asked about the flagged program itself.
+- The sensitive list knows usual names. A path written in an unusual way can get past it.
+- Askance cannot see code injected into an approved process, or a program that lies about its
+  parent.
+- One agent without telemetry, next to one with telemetry, looks like a possible hijack.
 - Secret removal knows common shapes and places only. Treat imported data as confidential.
 - It is built on made-up data and a stand-in agent. Until it has been tested with real
   alerts, nobody can say it works on them.
 
 ## To test on a real machine
 
-1. Does a saved or session-wide yes really show up as `config` on later actions?
+1. Does a saved or session-wide yes really show up as `config` on later actions? And does an
+   interactive session on Windows really have `repl_main_thread` in its `query_source`?
 2. A person can type `! command` inside Claude Code. The documentation read does not say
    whether hooks or telemetry record it. If they do not, Askance would wrongly call it a
    possible hijack.
@@ -226,7 +287,9 @@ made-up parts. Only a test with a real alert can show that.
 7. How exactly does Claude Code wrap commands on Windows? The wrapper has only been seen
    on Linux, where it was longer than the one Askance knows. Until the Windows one is known
    too, real links would come out unconfirmed, so nothing could be Explained.
-8. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
+8. Which programs does Claude Code start by itself on Windows? Until they are on the list of
+   known helpers, they look like a possible hijack.
+9. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
    a program. Such an action has no process, which is not suspicious.
 
 ## Later
