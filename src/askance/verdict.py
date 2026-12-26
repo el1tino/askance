@@ -125,7 +125,9 @@ def _judge_process(
         return finding(Verdict.NOT_EXPLAINED, [*reasons, *case.doubts], case.missing)
     if case.doubts:
         return finding(Verdict.REVIEW, [*reasons, *case.doubts])
-    return finding(Verdict.EXPLAINED, reasons)
+    if found.link is Link.CONFIRMED and found.candidates[0].approval is Approval.PERSON:
+        return finding(Verdict.EXPLAINED, reasons)
+    return finding(Verdict.NOT_EXPLAINED, [*reasons, "No rule covers this combination."])
 
 
 # No recorded action

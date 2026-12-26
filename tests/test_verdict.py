@@ -1,7 +1,9 @@
 """The verdict engine: every labelled case, and the rules one by one."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 import random_scenes
@@ -9,8 +11,10 @@ from cases import CASES, EXPLAINED, Case
 from scene import BASH, NODE, SVCHOST, Scene
 from score import give_verdict
 
+from askance.importers import read_evidence
 from askance.records import Source
-from askance.verdict import Judgement, Verdict
+from askance.verdict import Finding, Judgement, Verdict
+from askance.verdict import judge as judge_alert
 
 Judge = Callable[[Scene], Judgement]
 
@@ -41,6 +45,21 @@ def test_no_case_is_wrongly_explained(case: Case, given: dict[str, Judgement]) -
 def test_at_least_nine_of_ten_cases_are_right(given: dict[str, Judgement]) -> None:
     right = [given[case.name].verdict.value == case.right for case in CASES]
     assert sum(right) / len(right) >= 0.9
+
+
+KNOWN_MISSES = {
+    # Too cautious or not cautious enough, but never a wrong Explained. See docs/VERDICTS.md.
+    "The agent's own search program",
+    "Hides in a copy of the approved command",
+    "Extra command in the wrapper",
+    "Typed with ! in Claude Code",
+    "Second agent without telemetry",
+}
+
+
+def test_only_the_known_cases_are_missed(given: dict[str, Judgement]) -> None:
+    missed = {case.name for case in CASES if given[case.name].verdict.value != case.right}
+    assert missed == KNOWN_MISSES
 
 
 # Rules
@@ -192,3 +211,74 @@ def test_the_most_cautious_finding_decides(judge: Judge) -> None:
 @pytest.mark.parametrize("seed", range(4))
 def test_random_scenes_are_never_wrongly_explained(seed: int) -> None:
     assert random_scenes.main(seed, 25) == 0
+
+
+def changed(
+    folder: Path,
+    *,
+    action: dict[str, Any] | None = None,
+    process: dict[str, Any] | None = None,
+    flagged: dict[str, Any] | None = None,
+) -> Finding:
+    """Judge an approved action after changing the common records, whatever wrote them."""
+    scene = Scene()
+    approved(scene)
+    evidence = read_evidence(scene.save(folder), scene.protected)
+    [alert] = evidence.alerts
+    alert = replace(alert, processes=tuple(replace(p, **flagged or {}) for p in alert.processes))
+    evidence = replace(
+        evidence,
+        actions=tuple(replace(item, **action or {}) for item in evidence.actions),
+        processes=tuple(replace(item, **process or {}) for item in evidence.processes),
+    )
+    [finding] = judge_alert(alert, evidence, {"claude.exe"}).findings
+    return finding
+
+
+def test_nothing_changed_is_explained(tmp_path: Path) -> None:
+    assert changed(tmp_path).verdict is Verdict.EXPLAINED
+
+
+def test_an_action_without_any_approval_is_never_explained(tmp_path: Path) -> None:
+    finding = changed(tmp_path, action={"approval": None})
+    assert finding.verdict is Verdict.NOT_EXPLAINED
+    assert any("who allowed it" in item for item in finding.missing)
+
+
+def test_an_alert_that_does_not_name_the_computer_needs_a_person(tmp_path: Path) -> None:
+    finding = changed(tmp_path, flagged={"computer": None})
+    assert finding.verdict is Verdict.REVIEW
+    assert any("which computer" in reason for reason in finding.reasons)
+
+
+def test_either_source_can_show_that_an_action_is_sensitive(tmp_path: Path) -> None:
+    assert changed(tmp_path, action={"sensitive": ("x",)}).verdict is Verdict.REVIEW
+    assert changed(tmp_path, process={"sensitive": ("x",)}).verdict is Verdict.REVIEW
+
+
+def test_without_telemetry_the_reason_says_so(judge: Judge) -> None:
+    scene = Scene()
+    approved(scene)
+    scene.left_out.add(Source.TELEMETRY)
+    scene.protected.discard(Source.TELEMETRY)
+    [finding] = judge(scene).findings
+    assert any("nothing shows what the agent did" in reason for reason in finding.reasons)
+
+
+def test_a_hook_that_ran_later_is_not_named(judge: Judge) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    agent.hook("bash -c 'node a.js'", 1500)
+    scene.flag(agent.shell("node b.js", 900))
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.HIJACK
+    assert "SessionStart" not in " ".join(finding.reasons)
+
+
+def test_telemetry_of_another_computer_covers_nothing_here(judge: Judge) -> None:
+    scene = Scene()
+    scene.computer = "OTHER-PC"
+    scene.agent().action("npm test", 900)
+    scene.computer = "DEV-PC"
+    scene.flag(scene.agent(telemetry=False).shell("node x.js", 950))
+    assert judge(scene).verdict is Verdict.NOT_EXPLAINED
