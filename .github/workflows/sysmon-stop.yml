@@ -1,0 +1,61 @@
+name: What Sysmon logs when it stops
+
+# Prints only event types, record numbers and times.
+on:
+  push:
+    paths: [.github/workflows/sysmon-stop.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [kill, remove]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Enable-WindowsOptionalFeature -Online -FeatureName Sysmon -NoRestart | Out-Null
+          sysmon -accepteula -i lab\sysmon.xml | Out-Null
+          function Show($title) {
+            "--- $title"
+            $all = Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -Oldest
+            "events: $($all.Count), first record $($all[0].RecordId), last record $($all[-1].RecordId)"
+            $all | Where-Object { $_.Id -in 4, 16, 255 } | ForEach-Object {
+              $state = if ($_.Id -eq 4) { $_.Properties[1].Value } else { '' }
+              "record $($_.RecordId) id $($_.Id) $($_.TimeCreated.ToUniversalTime().ToString('o')) $state"
+            }
+          }
+          cmd /c "echo one" | Out-Null
+          Start-Sleep 2
+          Show 'before'
+          sc.exe query Sysmon
+          sc.exe stop Sysmon
+          "stopping at $((Get-Date).ToUniversalTime().ToString('o'))"
+          if ('${{ matrix.way }}' -eq 'kill') {
+            Stop-Process -Name Sysmon -Force
+            Start-Sleep 5
+            sc.exe query Sysmon
+            cmd /c "echo two" | Out-Null
+            Start-Service Sysmon
+          } else {
+            sysmon -u
+            Start-Sleep 5
+            cmd /c "echo two" | Out-Null
+            Show 'removed'
+            sysmon -accepteula -i lab\sysmon.xml
+          }
+          "started at $((Get-Date).ToUniversalTime().ToString('o'))"
+          Start-Sleep 3
+          cmd /c "echo three" | Out-Null
+          Start-Sleep 2
+          Show 'after'
+          exit 0
