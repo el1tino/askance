@@ -7,8 +7,8 @@ found by the number Claude Code gives each event.
 
 import json
 from collections import defaultdict
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,7 @@ from askance.importers.common import (
     UNREADABLE,
     ImportProblem,
     Reading,
+    clock_changes,
     count,
     lines,
     optional_text,
@@ -25,10 +26,24 @@ from askance.importers.common import (
     read_time,
     text,
 )
-from askance.records import AgentAction, Gap
+from askance.records import AgentAction, Approval, Gap, HookRun, Period, Source
 
 _DECISION = "tool_decision"
 _RESULT = "tool_result"
+_HOOK_SET = "hook_registered"
+_HOOK_STARTS = "hook_execution_start"
+_HOOK_ENDS = "hook_execution_complete"
+
+_CLICKED = {"user_temporary", "user_permanent"}
+_AUTOMATIC = {"config", "hook"}
+_SET_IN = {
+    "projectSettings": "project folder",
+    "localSettings": "project folder",
+    "userSettings": "user settings",
+    "flagSettings": "command line",
+    "policySettings": "administrator",
+    "pluginHook": "plugin",
+}
 
 COMMANDS_DISAGREE = "the records of this action show different commands"
 APPROVAL_DISAGREES = "the events of this action disagree about who approved it"
@@ -38,6 +53,7 @@ NO_DECISION = "there is no decision for this action"
 @dataclass(frozen=True, slots=True)
 class TelemetryReading(Reading[AgentAction]):
     rejected: frozenset[str] = frozenset()  # Actions that never ran.
+    hook_runs: tuple[HookRun, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +63,9 @@ class _Event:
     number: int | None
     session: str | None
     computer: str | None
+    interactive: bool | None  # Was a person at the prompt? Only some events say.
     action: "_Action | None"  # Only for the events of shell tools.
+    hook: tuple[str, str | None] | None  # The hook event, and where the hook is set.
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +75,23 @@ class _Action:
     decision: str | None
     source: str | None
     command: str | None
+
+
+@dataclass(slots=True)
+class _Run:
+    """One Claude Code program, from its first event in the file to its last."""
+
+    events: list[_Event] = field(default_factory=list)
+    certain: bool = True  # False if an event could also be from another program.
+
+    @property
+    def last(self) -> _Event:
+        return self.events[-1]
+
+    @property
+    def interactive(self) -> bool:
+        """Was a person at the prompt? Only if everything says so."""
+        return self.certain and {event.interactive for event in self.events} - {None} == {True}
 
 
 def read_telemetry(path: Path) -> TelemetryReading:
@@ -80,14 +115,23 @@ def read_telemetry(path: Path) -> TelemetryReading:
     if not events:
         raise ImportProblem(f"{path.name}: there are no Claude Code events in this file")
 
-    ordered = sorted(events, key=lambda event: (event.time, event.number or 0))
-    actions, rejected = _actions(ordered)
+    runs, more_gaps = _runs(list(events))
+    actions, rejected = _actions(runs)
     return TelemetryReading(
         records=tuple(actions),
-        first=ordered[0].time,
-        last=ordered[-1].time,
-        gaps=(*gaps, *_missing_numbers(ordered)),
+        periods=tuple(
+            Period(
+                run.last.computer,
+                min(event.time for event in run.events),
+                max(event.time for event in run.events),
+            )
+            for run in runs
+        ),
+        gaps=(*gaps, *more_gaps),
         rejected=frozenset(rejected),
+        hook_runs=tuple(
+            sorted((hook for run in runs for hook in _hook_runs(run)), key=lambda h: h.started)
+        ),
     )
 
 
@@ -111,7 +155,9 @@ def _events(batch: dict[str, Any]) -> Iterator[_Event]:
                     number=None if number is None else int(number),
                     session=optional_text(attributes.get("session.id")),
                     computer=optional_text(about.get("host.name")),
+                    interactive=_interactive(attributes.get("query_source")),
                     action=_read_action(name, attributes),
+                    hook=_read_hook(name, attributes),
                 )
 
 
@@ -137,11 +183,47 @@ def _read_action(name: str, attributes: dict[str, Any]) -> _Action | None:
     )
 
 
-def _actions(events: list[_Event]) -> tuple[list[AgentAction], set[str]]:
+def _interactive(query_source: Any) -> bool | None:
+    """The main conversation is named after the kind of session it runs in."""
+    if not isinstance(query_source, str):
+        return None
+    if query_source.startswith("repl_main_thread"):
+        return True
+    return False if query_source == "sdk" else None
+
+
+def _read_hook(name: str, attributes: dict[str, Any]) -> tuple[str, str | None] | None:
+    if name not in (_HOOK_SET, _HOOK_STARTS, _HOOK_ENDS):
+        return None
+    where = _SET_IN.get(text(attributes["hook_source"]), "unknown") if name == _HOOK_SET else None
+    return text(attributes["hook_event"]), where
+
+
+def _hook_runs(run: _Run) -> Iterator[HookRun]:
+    set_in: dict[str, set[str]] = defaultdict(set)
+    for event in run.events:
+        if event.hook and event.hook[1]:
+            set_in[event.hook[0]].add(event.hook[1])
+    for index, event in enumerate(run.events):
+        if event.hook and event.name == _HOOK_STARTS:
+            kind = event.hook[0]
+            ends = (
+                later.time
+                for later in run.events[index:]
+                if later.name == _HOOK_ENDS and later.hook == event.hook
+            )
+            where = tuple(sorted(set_in[kind]))
+            yield HookRun(kind, event.time, next(ends, None), event.computer, where)
+
+
+def _actions(runs: list[_Run]) -> tuple[list[AgentAction], set[str]]:
     seen: dict[str, list[tuple[_Event, _Action]]] = defaultdict(list)
-    for event in events:
-        if event.action is not None:
-            seen[event.action.action_id].append((event, event.action))
+    interactive: dict[str, set[bool]] = defaultdict(set)
+    for run in runs:
+        for event in run.events:
+            if event.action is not None:
+                seen[event.action.action_id].append((event, event.action))
+                interactive[event.action.action_id].add(run.interactive)
 
     actions, rejected = [], set()
     for action_id, found in seen.items():
@@ -150,11 +232,13 @@ def _actions(events: list[_Event]) -> tuple[list[AgentAction], set[str]]:
         if answers == {"reject"} and not finished:
             rejected.add(action_id)
         else:
-            actions.append(_join(found, answers))
-    return actions, rejected
+            actions.append(_join(found, answers, interactive[action_id] == {True}))
+    return sorted(actions, key=lambda a: a.opened or a.closed or datetime.max), rejected
 
 
-def _join(found: list[tuple[_Event, _Action]], answers: set[str | None]) -> AgentAction:
+def _join(
+    found: list[tuple[_Event, _Action]], answers: set[str | None], interactive: bool
+) -> AgentAction:
     """Make one action from its decision and its result."""
     decided = [event.time for event, _ in found if event.name == _DECISION]
     finished = [event.time for event, _ in found if event.name == _RESULT]
@@ -165,13 +249,14 @@ def _join(found: list[tuple[_Event, _Action]], answers: set[str | None]) -> Agen
         if event.name == _DECISION or action.source is not None
     }
     notes = []
-    approved_by = None
+    decided_by = approval = None
     if not decided:
         notes.append(NO_DECISION)
     elif answers != {"accept"} or len(sources) != 1:
         notes.append(APPROVAL_DISAGREES)
     else:
-        [approved_by] = sources
+        [decided_by] = sources
+        approval = _approval(decided_by, interactive)
 
     commands = {action.command for _, action in found} - {None}
     if len(commands) > 1:
@@ -183,41 +268,78 @@ def _join(found: list[tuple[_Event, _Action]], answers: set[str | None]) -> Agen
         command=commands.pop() if len(commands) == 1 else None,
         opened=min(decided, default=None),
         closed=max(finished, default=None),
-        decided_by=approved_by,
+        decided_by=decided_by,
+        approval=approval,
         computer=event.computer,
+        rests_on=(Source.TELEMETRY,),
         notes=tuple(notes),
     )
 
 
-def _missing_numbers(events: list[_Event]) -> list[Gap]:
-    """Find numbers that were skipped.
+def _approval(decided_by: str | None, interactive: bool) -> Approval:
+    if decided_by in _AUTOMATIC:
+        return Approval.AUTOMATIC
+    # Without a person at the prompt, Claude Code reports a saved rule as a click too.
+    return Approval.PERSON if decided_by in _CLICKED and interactive else Approval.UNCLEAR
 
-    Each Claude Code process counts its events from 0. The number goes on when a session
+
+def _runs(events: list[_Event]) -> tuple[list[_Run], list[Gap]]:
+    """Give each event to the program that sent it, and find numbers that were skipped.
+
+    Each Claude Code program counts its events from 0. The number goes on when a session
     is cleared and gets a new ID, and starts again when a session is resumed. Nothing
-    names the process, so each event is given to the process whose last number fits.
+    names the program, so each event is given to the one whose last number fits.
     """
+    sessions: dict[tuple[str | None, str | None], list[_Event]] = defaultdict(list)
+    for event in sorted(events, key=lambda event: (event.time, event.number or 0)):
+        sessions[event.computer, event.session].append(event)
+
     unnumbered = sum(event.number is None for event in events)
     if unnumbered:
         what = count(unnumbered, "telemetry event")
-        return [Gap(None, None, f"{what} cannot be checked for gaps")]
+        runs = [_Run(some) for some in sessions.values()]
+        return runs, [Gap(None, None, f"{what} cannot be checked for gaps")]
 
-    gaps = []
-    running: list[_Event] = []  # The last event of each process.
-    for event in events:
+    ordered, gaps = _in_order(sessions.values())
+    runs = []
+    running: list[_Run] = []
+    for event in ordered:
         number = event.number or 0
-        same_computer = [last for last in running if last.computer == event.computer]
-        same_session = [last for last in same_computer if last.session == event.session]
-        before = next(
-            (last for last in (*same_session, *same_computer) if last.number == number - 1), None
-        )
-        if before is None and number > 0:
-            earlier = [last for last in same_session if (last.number or 0) < number]
-            before = max(earlier, key=lambda last: last.number or 0, default=None)
-            missing = number - 1 - (before.number or 0) if before else number
+        same_computer = [run for run in running if run.last.computer == event.computer]
+        same_session = [run for run in same_computer if run.last.session == event.session]
+        fitting = [run for run in same_session if run.last.number == number - 1]
+        fitting = fitting or [run for run in same_computer if run.last.number == number - 1]
+        run = max(fitting, key=lambda run: run.last.time, default=None)
+        if run is not None and len(fitting) > 1:
+            run.certain = False
+        if run is None and number > 0:
+            earlier = [run for run in same_session if (run.last.number or 0) < number]
+            run = max(earlier, key=lambda run: run.last.number or 0, default=None)
+            missing = number - 1 - (run.last.number or 0) if run else number
             verb = "is" if missing == 1 else "are"
             reason = f"{count(missing, 'telemetry event')} {verb} missing"
-            gaps.append(Gap(before.time if before else None, event.time, reason))
-        if before is not None:
-            running.remove(before)
-        running.append(event)
-    return gaps
+            start, end = sorted((run.last.time if run else event.time, event.time))
+            gaps.append(Gap(start if run else None, end, reason))
+        if run is None:
+            run = _Run()
+            runs.append(run)
+            running.append(run)
+        run.events.append(event)
+    return runs, gaps
+
+
+def _in_order(sessions: Iterable[list[_Event]]) -> tuple[list[_Event], list[Gap]]:
+    """Put events in the order they happened. Times alone do not show it if the clock was
+    set back. The numbers do, unless one is used twice, as in a resumed session."""
+    keys: list[tuple[datetime, int, _Event]] = []
+    gaps: list[Gap] = []
+    for events in sessions:
+        numbers = [event.number or 0 for event in events]
+        if len(set(numbers)) == len(numbers):
+            events = sorted(events, key=lambda event: event.number or 0)
+            gaps += clock_changes(event.time for event in events)
+        latest = events[0].time
+        for event in events:
+            latest = max(latest, event.time)
+            keys.append((latest, event.number or 0, event))
+    return [event for *_, event in sorted(keys, key=lambda key: key[:2])], gaps

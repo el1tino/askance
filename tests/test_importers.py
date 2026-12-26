@@ -10,10 +10,12 @@ import pytest
 
 from askance.importers import ImportProblem, read_evidence
 from askance.importers.alert import read_alerts
+from askance.importers.helpers import Helper, read_helpers
 from askance.importers.hooks import read_hooks
 from askance.importers.sysmon import read_sysmon
 from askance.importers.telemetry import read_telemetry
-from askance.records import Evidence, Gap, Source
+from askance.records import Approval, Evidence, Gap, HookRun, Period, Source
+from askance.sensitive import BROWSER, PERSISTENCE
 
 NAMESPACE = "http://schemas.microsoft.com/win/2004/08/events/event"
 NO_GUID = "{00000000-0000-0000-0000-000000000000}"
@@ -121,6 +123,27 @@ def test_a_start_without_a_stop_is_a_gap_since_the_last_sign_of_life(save: Save)
     )
     gap = Gap(at(0), at(51), "Sysmon was not running, and no record says since when")
     assert read_sysmon(save(text)).gaps == (gap,)
+
+
+def test_a_clock_that_was_set_back_is_a_gap(save: Save) -> None:
+    # The record numbers go up while the time goes down.
+    times = [(1, 0), (2, 90), (3, 60), (4, 75), (5, 100)]
+    text = sysmon_file(*(sysmon_event(record, seconds) for record, seconds in times))
+    assert read_sysmon(save(text)).gaps == (Gap(at(60), at(90), "the clock was set back"),)
+
+
+def test_records_written_slightly_out_of_order_are_no_clock_change(save: Save) -> None:
+    text = sysmon_file(sysmon_event(1, 0.4), sysmon_event(2, 0), sysmon_event(3, 1))
+    assert read_sysmon(save(text)).gaps == ()
+
+
+def test_the_time_covered_is_kept_for_each_computer(save: Save) -> None:
+    other = sysmon_event(900, 1).replace("DEV-PC", "OTHER-PC")
+    text = sysmon_file(sysmon_event(1, 0), other, sysmon_event(2, 5))
+    assert set(read_sysmon(save(text)).periods) == {
+        Period("DEV-PC", at(0), at(5)),
+        Period("OTHER-PC", at(1), at(1)),
+    }
 
 
 def test_the_first_start_of_sysmon_is_no_gap(save: Save) -> None:
@@ -422,6 +445,107 @@ def test_deeply_nested_json_does_not_crash_the_reader(save: Save) -> None:
     assert len(read_telemetry(save(text)).gaps) == 1
 
 
+def test_every_agent_program_covers_its_own_time(save: Save) -> None:
+    first = [any_event(n, n) for n in range(3)]
+    second = [any_event(n, 100 + n) | {"session.id": "s2"} for n in range(2)]
+    text = telemetry_line(*first, *second, **{"host.name": "DEV-PC"})
+    assert read_telemetry(save(text)).periods == (
+        Period("DEV-PC", at(0), at(2)),
+        Period("DEV-PC", at(100), at(101)),
+    )
+
+
+def test_a_clock_that_was_set_back_shows_in_the_event_numbers(save: Save) -> None:
+    events = [any_event(0, 0), any_event(1, 60), any_event(2, 30), any_event(3, 90)]
+    reading = read_telemetry(save(telemetry_line(*events)))
+    assert reading.gaps == (Gap(at(30), at(60), "the clock was set back"),)
+
+
+ASKED = {"query_source": "repl_main_thread"}
+PRINTED = {"query_source": "sdk"}
+
+
+@pytest.mark.parametrize(
+    ("source", "session", "approval"),
+    [
+        ("user_temporary", ASKED, Approval.PERSON),
+        ("user_permanent", ASKED, Approval.PERSON),
+        ("config", ASKED, Approval.AUTOMATIC),
+        ("hook", ASKED, Approval.AUTOMATIC),
+        ("something_new", ASKED, Approval.UNCLEAR),
+        # Without a person at the prompt, a saved rule is reported as a click.
+        ("user_temporary", PRINTED, Approval.UNCLEAR),
+        ("user_permanent", PRINTED, Approval.UNCLEAR),
+        ("config", PRINTED, Approval.AUTOMATIC),
+        ("user_temporary", {}, Approval.UNCLEAR),
+        ("user_temporary", ASKED | {"query_source": "repl_main_thread:x"}, Approval.PERSON),
+    ],
+)
+def test_a_click_counts_only_in_an_interactive_session(
+    save: Save, source: str, session: dict[str, str], approval: Approval
+) -> None:
+    text = telemetry_line(
+        any_event(0, 0, **session),
+        decision(1, 1, source=source),
+        result(2, 2, decision_source=source),
+    )
+    [action] = read_telemetry(save(text)).records
+    assert action.approval is approval
+
+
+def test_another_interactive_program_does_not_help(save: Save) -> None:
+    # Resumed with `claude -p`: the same session ID, but another program.
+    text = telemetry_line(
+        any_event(0, 0, **ASKED),
+        any_event(0, 100, **PRINTED),
+        decision(1, 101),
+        result(2, 102),
+    )
+    [action] = read_telemetry(save(text)).records
+    assert action.approval is Approval.UNCLEAR
+
+
+def test_a_click_does_not_count_if_two_programs_could_have_sent_it(save: Save) -> None:
+    text = telemetry_line(
+        any_event(0, 0, **PRINTED),
+        any_event(0, 100, **ASKED),
+        decision(1, 101),
+        result(2, 102),
+    )
+    [action] = read_telemetry(save(text)).records
+    assert action.approval is Approval.UNCLEAR
+
+
+def test_an_action_without_a_clear_decision_has_no_approval(save: Save) -> None:
+    [action] = read_telemetry(save(telemetry_line(any_event(0, 0, **ASKED), result(1, 1)))).records
+    assert action.approval is None
+
+
+def test_hooks_that_ran_are_listed_with_where_they_come_from(save: Save) -> None:
+    def registered(sequence: int, source: str, on: str = "SessionStart") -> Any:
+        return any_event(sequence, 0, "hook_registered", hook_event=on, hook_source=source)
+
+    events = [
+        registered(0, "projectSettings"),
+        registered(1, "policySettings"),
+        registered(2, "userSettings", "PreToolUse"),
+        any_event(3, 1, "hook_execution_start", hook_event="SessionStart"),
+        any_event(4, 3, "hook_execution_complete", hook_event="SessionStart"),
+        any_event(5, 9, "hook_execution_start", hook_event="PreToolUse"),
+    ]
+    assert read_telemetry(save(telemetry_line(*events, **{"host.name": "DEV-PC"}))).hook_runs == (
+        HookRun("SessionStart", at(1), at(3), "DEV-PC", ("administrator", "project folder")),
+        HookRun("PreToolUse", at(9), None, "DEV-PC", ("user settings",)),
+    )
+
+
+def test_the_monitor_tool_runs_commands_too(save: Save) -> None:
+    text = telemetry_line(decision(tool_name="Monitor", tool_parameters="{}"))
+    [action] = read_telemetry(save(text)).records
+    assert (action.tool, action.command) == ("Monitor", None)
+    assert read_hooks(save(hook(tool_name="Monitor", tool_input={"ws": "x"}))).gaps == ()
+
+
 # Hook records
 
 
@@ -663,3 +787,89 @@ def test_a_planted_secret_cannot_hide_the_agent_or_the_computer(
     assert process.image == r"C:\Windows\System32\cmd.exe"
     assert process.computer == "DEV-PC"
     assert "claude" not in other.command_line
+
+
+def test_an_action_rests_on_the_files_it_was_read_from(
+    files: dict[Source, Path], save: Save
+) -> None:
+    [action] = read_evidence(files).actions
+    assert action.rests_on == (Source.TELEMETRY,)
+    files[Source.HOOKS] = save(hook(tool_name="Bash", tool_input={"command": "npm test"}), "h")
+    [action] = read_evidence(files).actions
+    assert action.rests_on == (Source.TELEMETRY,)
+    event = decision(tool_name="PowerShell", tool_parameters="{}")
+    files[Source.TELEMETRY] = save(telemetry_line(event), "t")
+    files[Source.HOOKS] = save(hook(), "h")
+    [action] = read_evidence(files).actions
+    assert action.rests_on == (Source.TELEMETRY, Source.HOOKS)
+
+
+def test_an_action_the_hook_records_do_not_show_gets_a_note(
+    files: dict[Source, Path], save: Save
+) -> None:
+    files[Source.HOOKS] = save(hook("another"), "h")
+    action, _ = read_evidence(files).actions
+    assert action.action_id == "a"
+    assert "the hook records do not show this action" in action.notes
+
+
+def test_sensitive_places_are_found_before_secrets_are_removed(
+    files: dict[Source, Path], save: Save
+) -> None:
+    hidden = "node x.js --password 'Default/Login Data'"
+    text = telemetry_line(decision(tool_parameters=json.dumps({"full_command": hidden})))
+    files[Source.TELEMETRY] = save(text, "t")
+    events = sysmon_event(1, 0), sysmon_event(2, 1, CommandLine="schtasks /create /tn x")
+    files[Source.SYSMON] = save(sysmon_file(*events), "s")
+    evidence = read_evidence(files)
+    [action] = evidence.actions
+    assert action.command is not None
+    assert "Login Data" not in action.command
+    assert action.sensitive == (BROWSER,)
+    assert [process.sensitive for process in evidence.processes] == [(), (PERSISTENCE,)]
+
+
+def test_a_helper_must_match_program_and_command_exactly(
+    files: dict[Source, Path], save: Save
+) -> None:
+    node = r"C:\Program Files\nodejs\node.exe"
+    line = "node server.js --token Fake-1234567"
+    changes = [
+        {"Image": node, "CommandLine": line},
+        {"Image": node.upper(), "CommandLine": line},
+        {"Image": node, "CommandLine": line + " x"},
+        {"Image": r"C:\Temp\node.exe", "CommandLine": line},
+    ]
+    events = [sysmon_event(number, number, 1, **change) for number, change in enumerate(changes, 1)]
+    files[Source.SYSMON] = save(sysmon_file(*events), "s")
+    evidence = read_evidence(files, helpers=[Helper("Docs server", node, line)])
+    names = [process.helper for process in evidence.processes]
+    assert names == ["Docs server", "Docs server", None, None]
+
+
+def test_reads_the_list_of_helpers(save: Save) -> None:
+    text = """
+        [[helper]]
+        name = "Docs server"
+        image = 'C:\\Program Files\\nodejs\\node.exe'
+        command_line = "node server.js"
+    """
+    path = save(text.replace("\\\\", "\\"), "helpers.toml")
+    assert read_helpers(path) == (
+        Helper("Docs server", r"C:\Program Files\nodejs\node.exe", "node server.js"),
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "helper = 5",
+        "[[helper]]\nname = 'x'",
+        "[[helper]]\nname = 'x'\nimage = 5\ncommand_line = 'y'",
+        "[[helpers]]\nname = 'x'",
+        "[[",
+    ],
+)
+def test_a_bad_list_of_helpers_is_refused(save: Save, text: str) -> None:
+    with pytest.raises(ImportProblem, match="helpers"):
+        read_helpers(save(text, "helpers.toml"))

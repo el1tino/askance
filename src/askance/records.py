@@ -18,6 +18,21 @@ class Source(Enum):
 NEEDED = (Source.ALERT, Source.TELEMETRY, Source.SYSMON)
 
 
+class Approval(Enum):
+    PERSON = "a person approved this exact action"
+    AUTOMATIC = "allowed automatically"
+    UNCLEAR = "not clear whether a person approved it"
+
+
+@dataclass(frozen=True, slots=True)
+class Period:
+    """A time a file covers, for one computer or one agent program."""
+
+    computer: str | None
+    start: datetime
+    end: datetime
+
+
 @dataclass(frozen=True, slots=True)
 class Gap:
     """A time in which records may be missing. None means the gap is open on that side."""
@@ -33,8 +48,7 @@ class SourceFile:
     name: str
     protected: bool  # Exported from a separate log system, as the person who gave it says.
     records: int
-    first: datetime | None
-    last: datetime | None
+    periods: tuple[Period, ...]
     gaps: tuple[Gap, ...]
 
 
@@ -52,6 +66,8 @@ class ProcessStart:
     record_id: str
     computer: str
     command_line_cut: bool = False  # The log kept only the beginning.
+    sensitive: tuple[str, ...] = ()  # What it touches on the sensitive list.
+    helper: str | None = None  # Its name on the administrator's list of helpers.
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +75,8 @@ class AgentAction:
     """One shell command the agent says it ran.
 
     ``opened`` is the permission decision and ``closed`` the result. ``closed`` is None
-    while there is no result.
+    while there is no result. ``approval`` is None if the records do not say, or if they
+    contradict each other. ``decided_by`` is what the source itself wrote, for display.
     """
 
     action_id: str
@@ -68,8 +85,22 @@ class AgentAction:
     opened: datetime | None
     closed: datetime | None
     decided_by: str | None
+    approval: Approval | None = None
     computer: str | None = None
-    notes: tuple[str, ...] = ()
+    rests_on: tuple[Source, ...] = ()  # The files this record was made from.
+    sensitive: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()  # Why this record is incomplete or contradicts itself.
+
+
+@dataclass(frozen=True, slots=True)
+class HookRun:
+    """A moment in which the agent ran hooks. Hooks start programs without an action."""
+
+    event: str
+    started: datetime
+    ended: datetime | None
+    computer: str | None
+    set_in: tuple[str, ...]  # Where the hooks for this event are configured.
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +132,7 @@ class Evidence:
     alerts: tuple[Alert, ...]
     processes: tuple[ProcessStart, ...]
     actions: tuple[AgentAction, ...]
+    hook_runs: tuple[HookRun, ...]
     secrets_removed: int
 
     @property

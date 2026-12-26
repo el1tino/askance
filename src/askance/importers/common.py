@@ -1,16 +1,19 @@
 """What all importers share."""
 
 import codecs
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from askance.records import Gap
+from askance.records import Gap, Period
 
 MAX_BYTES = 500_000_000
-SHELL_TOOLS = {"Bash", "PowerShell"}
+SHELL_TOOLS = {"Bash", "PowerShell", "Monitor"}  # The tools that run a command.
+CLOCK_JITTER = timedelta(seconds=1)  # Records may be written slightly out of order.
+
+CLOCK_SET_BACK = "the clock was set back"
 
 # What reading damaged or hostile content can raise.
 UNREADABLE = (
@@ -27,9 +30,16 @@ class Reading[Record]:
     """What one file contained."""
 
     records: tuple[Record, ...]
-    first: datetime | None = None
-    last: datetime | None = None
+    periods: tuple[Period, ...] = ()
     gaps: tuple[Gap, ...] = ()
+
+    @property
+    def first(self) -> datetime | None:
+        return min((period.start for period in self.periods), default=None)
+
+    @property
+    def last(self) -> datetime | None:
+        return max((period.end for period in self.periods), default=None)
 
 
 def read_text(path: Path) -> str:
@@ -76,6 +86,22 @@ def read_time(text: Any) -> datetime:
     if time.tzinfo is None:
         raise ValueError("a time without a time zone")
     return time
+
+
+def clock_changes(times: Iterable[datetime]) -> Iterator[Gap]:
+    """``times`` are in the order things happened. If one is earlier than the one before,
+    somebody or something set the clock back, and no time in between can be trusted."""
+    latest: datetime | None = None
+    earliest: datetime | None = None
+    for time in times:
+        if latest is not None and time < latest - CLOCK_JITTER:
+            earliest = time if earliest is None else min(earliest, time)
+        elif latest is None or time > latest:
+            if latest is not None and earliest is not None:
+                yield Gap(earliest, latest, CLOCK_SET_BACK)
+            latest, earliest = time, None
+    if latest is not None and earliest is not None:
+        yield Gap(earliest, latest, CLOCK_SET_BACK)
 
 
 def count(number: int, thing: str) -> str:

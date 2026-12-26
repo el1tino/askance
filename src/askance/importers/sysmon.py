@@ -10,8 +10,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from askance.importers.common import ImportProblem, Reading, count, read_text, read_time
-from askance.records import Gap, ProcessStart
+from askance.importers.common import (
+    ImportProblem,
+    Reading,
+    clock_changes,
+    count,
+    read_text,
+    read_time,
+)
+from askance.records import Gap, Period, ProcessStart
 
 _NS = "{http://schemas.microsoft.com/win/2004/08/events/event}"
 _PROVIDER = "Microsoft-Windows-Sysmon"
@@ -36,11 +43,16 @@ def read_sysmon(path: Path) -> Reading[ProcessStart]:
     events = [_event(path, element) for element in _parse(path) if _is_sysmon(element)]
     if not events:
         raise ImportProblem(f"{path.name}: there are no Sysmon events in this file")
+    computers: dict[str, list[_Event]] = defaultdict(list)
+    for event in sorted(events, key=lambda event: event.number):
+        computers[event.computer].append(event)
     return Reading(
         records=tuple(_process(path, event) for event in events if event.kind == _PROCESS_START),
-        first=min(event.time for event in events),
-        last=max(event.time for event in events),
-        gaps=tuple(_gaps(events)),
+        periods=tuple(
+            Period(name, min(event.time for event in some), max(event.time for event in some))
+            for name, some in computers.items()
+        ),
+        gaps=tuple(gap for some in computers.values() for gap in _gaps(some)),
     )
 
 
@@ -107,31 +119,28 @@ def _process(path: Path, event: _Event) -> ProcessStart:
         raise ImportProblem(f"{path.name}: Sysmon record {event.number}: {error}") from error
 
 
-def _gaps(events: list[_Event]) -> list[Gap]:
-    computers: dict[str, list[_Event]] = defaultdict(list)
-    for event in sorted(events, key=lambda event: event.number):
-        computers[event.computer].append(event)
-
-    gaps = []
-    for ordered in computers.values():
-        stopped: datetime | None = None
-        alive: datetime | None = None  # Sysmon was running at this time.
-        for before, event in zip([None, *ordered], ordered, strict=False):
-            if before is not None and event.number > before.number + 1:
-                missing = count(event.number - before.number - 1, "Sysmon record")
-                verb = "is" if missing.startswith("1 ") else "are"
-                gaps.append(Gap(before.time, event.time, f"{missing} {verb} missing"))
-            state = event.data.get("State") if event.kind == _STATE_CHANGED else None
-            if state == "Stopped" and stopped is None:
-                stopped = event.time
-            elif state == "Started" and stopped is not None:
-                gaps.append(Gap(stopped, event.time, "Sysmon was stopped"))
-                stopped = None
-            elif state == "Started" and alive is not None:
-                reason = "Sysmon was not running, and no record says since when"
-                gaps.append(Gap(alive, event.time, reason))
-            if event.kind != _CONFIGURATION_CHANGED:  # Also written while Sysmon starts.
-                alive = event.time
-        if stopped is not None:
-            gaps.append(Gap(stopped, None, "Sysmon was stopped"))
+def _gaps(ordered: list[_Event]) -> list[Gap]:
+    """``ordered`` are the events of one computer, by their number."""
+    gaps = list(clock_changes(event.time for event in ordered))
+    stopped: datetime | None = None
+    alive: datetime | None = None  # Sysmon was running at this time.
+    for before, event in zip([None, *ordered], ordered, strict=False):
+        if before is not None and event.number > before.number + 1:
+            missing = count(event.number - before.number - 1, "Sysmon record")
+            verb = "is" if missing.startswith("1 ") else "are"
+            start, end = sorted((before.time, event.time))
+            gaps.append(Gap(start, end, f"{missing} {verb} missing"))
+        state = event.data.get("State") if event.kind == _STATE_CHANGED else None
+        if state == "Stopped" and stopped is None:
+            stopped = event.time
+        elif state == "Started" and stopped is not None:
+            gaps.append(Gap(stopped, event.time, "Sysmon was stopped"))
+            stopped = None
+        elif state == "Started" and alive is not None:
+            reason = "Sysmon was not running, and no record says since when"
+            gaps.append(Gap(alive, event.time, reason))
+        if event.kind != _CONFIGURATION_CHANGED:  # Also written while Sysmon starts.
+            alive = event.time
+    if stopped is not None:
+        gaps.append(Gap(stopped, None, "Sysmon was stopped"))
     return gaps

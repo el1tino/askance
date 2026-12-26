@@ -29,6 +29,8 @@ def read_hooks(path: Path) -> Reading[HookRecord]:
             record = json.loads(line)
             if record.get("tool_name") not in SHELL_TOOLS or "tool_use_id" not in record:
                 continue
+            if record["tool_name"] == "Monitor" and "command" not in record["tool_input"]:
+                continue  # It can also watch a web connection.
             action_id = text(record["tool_use_id"])
             command = text(record["tool_input"]["command"])
         except UNREADABLE:

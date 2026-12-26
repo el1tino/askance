@@ -86,7 +86,9 @@ def _report(evidence: Evidence, agent: str) -> Iterator[str]:
 
 def _file(file: SourceFile) -> Iterator[str]:
     mark = "protected" if file.protected else "changeable"
-    covered = f", {_time(file.first)} to {_time(file.last)}" if file.first and file.last else ""
+    first = min((period.start for period in file.periods), default=None)
+    last = max((period.end for period in file.periods), default=None)
+    covered = f", {_time(first)} to {_time(last)}" if first and last else ""
     yield f"  {file.source.value:<10} {mark}, {count(file.records, 'record')}{covered}"
     for gap in file.gaps:
         start = f"from {_time(gap.start)} " if gap.start else ""
