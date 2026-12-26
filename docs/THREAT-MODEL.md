@@ -112,6 +112,9 @@ Askance uses few libraries, all with fixed versions and checksums. The build ste
 fixed to exact versions, can only read, and hold no secrets. On 26 December 2026, no known
 vulnerability was listed for any of the libraries. That can change every day.
 
+GitHub's Dependabot is set to suggest updates once a month. A new version must be a week old first,
+because a harmful one is often found in its first days. A person decides about each update.
+
 ## What Askance does not look at
 
 - Only processes. If an alert names a file, an address or an account, that part is not checked.

@@ -7,7 +7,7 @@ Those are two separate questions. "The agent did it" never means "it is safe".
 
 ![Four alerts that look the same, with four different verdicts](docs/images/alerts.png)
 
-> **Early version.** It was tested with made-up files, and with real Sysmon records of a stand-in
+> **Early version (0.1.0).** It was tested with made-up files, and with real Sysmon records of a stand-in
 > program that plays the agent. **It was never tested with a real alert, with the real Claude Code
 > or in a real company.** Do not rely on it alone.
 
@@ -144,6 +144,8 @@ They were not tested on real data. [More about the rules](docs/RULES.md).
 - [Verdict test](docs/VERDICTS.md): every case, including the misses
 - [Matching test](docs/MATCHING.md): results, and what they do not show
 - [Sigma rules](docs/RULES.md)
+- [Release notes](CHANGELOG.md)
+- [Report a security problem](SECURITY.md)
 - [Existing tools and what they do not cover](docs/PRIOR-ART.md)
 - [Lab setup](docs/LAB.md) (optional, only for a later test with a real alert)
 

@@ -1,0 +1,24 @@
+# Suggests updates once a month. A person decides about each one.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7 # A harmful release is often found and removed in its first days.
+    groups:
+      libraries:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      build-steps:
+        patterns: ["*"]
