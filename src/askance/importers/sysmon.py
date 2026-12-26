@@ -17,6 +17,7 @@ _NS = "{http://schemas.microsoft.com/win/2004/08/events/event}"
 _PROVIDER = "Microsoft-Windows-Sysmon"
 _PROCESS_START = "1"
 _STATE_CHANGED = "4"
+_CONFIGURATION_CHANGED = "16"
 _NO_GUID = "{00000000-0000-0000-0000-000000000000}"
 # Sysmon keeps about 30,500 characters of a command line and puts "..." after them.
 _CUT_LENGTH = 30_000
@@ -114,6 +115,7 @@ def _gaps(events: list[_Event]) -> list[Gap]:
     gaps = []
     for ordered in computers.values():
         stopped: datetime | None = None
+        alive: datetime | None = None  # Sysmon was running at this time.
         for before, event in zip([None, *ordered], ordered, strict=False):
             if before is not None and event.number > before.number + 1:
                 missing = count(event.number - before.number - 1, "Sysmon record")
@@ -125,6 +127,11 @@ def _gaps(events: list[_Event]) -> list[Gap]:
             elif state == "Started" and stopped is not None:
                 gaps.append(Gap(stopped, event.time, "Sysmon was stopped"))
                 stopped = None
+            elif state == "Started" and alive is not None:
+                reason = "Sysmon was not running, and no record says since when"
+                gaps.append(Gap(alive, event.time, reason))
+            if event.kind != _CONFIGURATION_CHANGED:  # Also written while Sysmon starts.
+                alive = event.time
         if stopped is not None:
             gaps.append(Gap(stopped, None, "Sysmon was stopped"))
     return gaps

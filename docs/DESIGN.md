@@ -106,6 +106,9 @@ recorded command:
   does not know completely, or Sysmon changed or cut the text. The link is unconfirmed. It
   can support Agent action, needs review, but never Explained.
 
+- **No decision in the telemetry:** nobody can say when the action was allowed to start, so
+  the link is unconfirmed as well.
+
 If one action seems to have started two shells, at least one of them is not explained by
 it, so neither link is confirmed.
 
@@ -152,12 +155,17 @@ file import  ──>  common records  ──>  matching  ──>  verdict  ─�
 - An **importer** reads one source and turns it into common records.
 - **Matching and verdict code** sees only common records. It never opens a file, calls a
   network or checks which source a record came from.
-- Each record keeps its source, original ID, original time and the file's mark, so a
-  verdict can show its evidence.
-- An importer never guesses. If a source lacks a field, the field stays empty and counts
-  as missing evidence.
+- Records keep their original ID and time, so a verdict can show its evidence. The mark,
+  the time covered and the gaps are kept for each file.
+- An importer never guesses. If a source lacks a field, or two records disagree about it,
+  the field stays empty and counts as missing evidence.
 - Secrets are removed during import, before anything is kept or shown. The same secret
   gets the same placeholder, so command texts can still be compared.
+- The sensitive list must be checked during import, **before** secrets are removed, because
+  a placeholder could hide the path that makes an action sensitive. The verdict code then
+  sees only the result.
+
+How each file is read, and how gaps are found: [File import](IMPORT.md).
 
 A test fails if matching or verdict code imports an importer.
 
@@ -198,6 +206,7 @@ made-up parts. Only a test with a real alert can show that.
 - Askance trusts the protected or changeable mark it is given.
 - A person can approve something harmful. Explained means the origin is known, not that
   it is safe.
+- Secret removal knows common shapes and places only. Treat imported data as confidential.
 - It is built on made-up data and a stand-in agent. Until it has been tested with real
   alerts, nobody can say it works on them.
 

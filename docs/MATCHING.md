@@ -13,7 +13,7 @@ cases that must not get a confirmed link did not get one.
 | Windows, Git Bash, PowerShell, process chains | Real, on a throwaway GitHub Actions runner (Windows Server 2025) |
 | Sysmon records | Real, from the Sysmon built into Windows |
 | The agent | A [stand-in program](../lab/matching/standin_agent.py), clearly labelled. Not Claude Code |
-| Telemetry | Written by the stand-in, with the documented field names |
+| Telemetry and hook records | Written by the stand-in, with the documented field names |
 | Alerts | Made up from the process ID and start time Windows gave. Not from Defender |
 
 So this shows that the matching works on real process chains and real Sysmon timing. It does
@@ -43,6 +43,9 @@ So this shows that the matching works on real process chains and real Sysmon tim
 
 The right answers come from the stand-in, which writes down what it really started. The
 matching code never sees that file.
+
+The PowerShell actions get their command from the hook records, because the documentation
+lists no command field for them in the telemetry.
 
 Both rules are needed. On the same records, time alone gets 7 of 10 runs right and command
 text alone gets 8 of 10. Each also fails two of the four other cases.

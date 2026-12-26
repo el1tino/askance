@@ -110,6 +110,28 @@ def test_a_stopped_sysmon_is_a_gap_until_it_starts_again(save: Save) -> None:
     )
 
 
+def test_a_start_without_a_stop_is_a_gap_since_the_last_sign_of_life(save: Save) -> None:
+    # After a crash or a restart, nothing says when Sysmon stopped. A changed configuration
+    # (event 16) is written while Sysmon starts, so it is no sign of life.
+    text = sysmon_file(
+        sysmon_event(1, 0),
+        sysmon_event(2, 50, event_id=16),
+        sysmon_event(3, 51, event_id=4, State="Started"),
+        sysmon_event(4, 60),
+    )
+    gap = Gap(at(0), at(51), "Sysmon was not running, and no record says since when")
+    assert read_sysmon(save(text)).gaps == (gap,)
+
+
+def test_the_first_start_of_sysmon_is_no_gap(save: Save) -> None:
+    text = sysmon_file(
+        sysmon_event(1, 0, event_id=16),
+        sysmon_event(2, 1, event_id=4, State="Started"),
+        sysmon_event(3, 2),
+    )
+    assert read_sysmon(save(text)).gaps == ()
+
+
 def test_an_unknown_parent_stays_empty(save: Save) -> None:
     text = sysmon_file(sysmon_event(ParentProcessGuid=NO_GUID, ParentImage="-"))
     [process] = read_sysmon(save(text)).records

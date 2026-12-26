@@ -1,0 +1,109 @@
+# File import
+
+Askance reads exported files, removes secrets, looks for gaps and turns everything into
+common records.
+
+```bash
+uv run askance inspect \
+  --alert alert.json --telemetry telemetry.jsonl --sysmon sysmon.xml --hooks hooks.jsonl \
+  --protected telemetry sysmon
+```
+
+This shows what was read, what is missing and which action each flagged process fits. It
+gives no verdict. Files that are not named after `--protected` count as changeable.
+
+## Files
+
+| File | Needed | Format |
+|---|---|---|
+| Defender alert | Yes | JSON, as Microsoft Graph returns it from `/security/alerts_v2` |
+| Claude Code telemetry | Yes | OTLP JSON, one batch per line, as the OpenTelemetry Collector's `file` exporter writes it without compression |
+| Sysmon log | Yes | XML. `.evtx` files are not read |
+| Claude Code hook records | No | One hook input per line, exactly as Claude Code sends it |
+
+Export **everything** for the time you are interested in. Records you filter out look the
+same as records someone deleted.
+
+- **Sysmon:** all event types, not only process starts. In Windows PowerShell, as
+  administrator:
+
+  ```powershell
+  Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -Oldest |
+    ForEach-Object { $_.ToXml() } | Set-Content sysmon.xml -Encoding utf8
+  ```
+
+- **Telemetry:** all events, not only tool events. Commands are included only if
+  `OTEL_LOG_TOOL_DETAILS=1` was set, and the computer's name only with
+  `OTEL_RESOURCE_INCLUDE_HOST=1`.
+
+## Gaps
+
+| Sign | Shown as |
+|---|---|
+| Sysmon's record numbers skip | "3 Sysmon records are missing", with the times around the hole |
+| Sysmon was stopped or removed | "Sysmon was stopped", until it starts again |
+| Sysmon started, but nothing says when it had stopped, as after a crash | "Sysmon was not running, and no record says since when" |
+| Claude Code's event numbers skip | "2 telemetry events are missing", with the times around the hole |
+| Telemetry has no event numbers | "cannot be checked for gaps" |
+| A line is damaged | "line 7 cannot be read" |
+| A needed file was not given | "not given: the verdict can never be Explained" |
+
+If two sources disagree about a command or an approval, the field stays empty and a note
+says why. Askance does not pick a side.
+
+A damaged Sysmon or alert file is refused, with a message that says what is wrong.
+
+## Secrets
+
+Askance first searches all files for secrets, then replaces each one everywhere with a
+placeholder such as `[secret-1]`. The same secret always gets the same placeholder, so
+commands from two files can still be compared.
+
+It looks for known key formats, passwords in web addresses, `Authorization` headers, and
+values after names such as `--password`, `API_KEY=` or `$env:CLIENT_SECRET =`. It also
+looks inside Base64 PowerShell commands.
+
+Program names, computer names and record IDs are never replaced. Otherwise a planted
+command such as `x --token claude` could make the agent disappear from the process chain.
+
+## Test results
+
+On throwaway Windows Server 2025 machines, with real Sysmon records and the
+[stand-in agent](../lab/matching/standin_agent.py):
+
+| Check | Result |
+|---|---|
+| Fake secrets left after import | 0 of 8, on each of two machines |
+| Commands with a fake secret still linked to their process | 5 of 5, on each of two machines |
+| Gaps reported in complete files | none, on three machines |
+| Sysmon removed and installed again | noticed, on three machines |
+| One Sysmon record left out | noticed, on three machines |
+
+Telemetry gaps and a Sysmon crash were tested with made-up files only.
+
+Windows refuses to stop or kill its built-in Sysmon, even for an administrator. Removing it
+works. The log and its record numbers continue after that, so the gap stays visible.
+
+One bug was found this way. A secret with a quote in it (`it's-...`) damaged another
+command that also contained `it'`, so that command no longer matched. Secrets are now
+split at quotes, and a test with 3,000 random commands covers it.
+
+## Limits
+
+- Only common shapes and places of secrets are known. A password in an unusual place is
+  missed, so treat imported data as confidential.
+- A log cannot show that Sysmon was told to ignore some programs.
+- Records missing before the first or after the last record of a file are not reported as
+  a gap. Askance shows the time each file covers instead.
+- Hook records carry no time and no number, so gaps in them cannot be found.
+- The alert and telemetry files in the tests are made up from the documentation. No real
+  export has been read yet.
+
+## Sources
+
+- [OpenTelemetry file exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/fileexporter/README.md)
+- [Claude Code telemetry](https://code.claude.com/docs/en/monitoring-usage) and
+  [hooks](https://code.claude.com/docs/en/hooks)
+- [Alerts](https://learn.microsoft.com/en-us/graph/api/security-list-alerts_v2) and
+  [process evidence](https://learn.microsoft.com/en-us/graph/api/resources/security-processevidence)
+  in Microsoft Graph

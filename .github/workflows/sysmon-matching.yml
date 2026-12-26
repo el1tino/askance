@@ -66,9 +66,10 @@ jobs:
         shell: powershell
         run: |
           $log = 'Microsoft-Windows-Sysmon/Operational'
-          Stop-Service Sysmon
+          # Windows refuses to stop or kill its built-in Sysmon, but it can be removed.
+          sysmon -u | Out-Null
           cmd /c "echo nobody sees this" | Out-Null
-          Start-Service Sysmon
+          sysmon -accepteula -i lab\sysmon.xml | Out-Null
           Start-Sleep -Seconds 3
           $events = Get-WinEvent -LogName $log -Oldest
           $events | ForEach-Object { $_.ToXml() } | Set-Content "$env:RUNNER_TEMP\stopped.xml" -Encoding utf8
