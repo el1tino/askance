@@ -84,4 +84,6 @@ def _fit(action: AgentAction, child: ProcessStart) -> Text:
         return Text.DIFFERENT
     if action.closed is not None and child.started > action.closed:
         return Text.DIFFERENT
+    if child.command_line_cut:
+        return Text.UNKNOWN
     return compare(action.command, child.image, child.command_line)

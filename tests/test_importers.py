@@ -46,6 +46,19 @@ def test_reads_a_sysmon_process_start(tmp_path: Path) -> None:
     assert process.parent_image == r"C:\Users\dev\.local\bin\claude.exe"
 
 
+def test_undoes_the_doubled_percent_signs_sysmon_writes(tmp_path: Path) -> None:
+    text = f"<Events>{event(CommandLine='echo 100%% %%PATH%% a%%%%b')}</Events>"
+    [process] = read_process_starts(save(tmp_path, text))
+    assert process.command_line == "echo 100% %PATH% a%%b"
+
+
+def test_notes_when_sysmon_cut_a_very_long_command(tmp_path: Path) -> None:
+    lines = ["x" * 30533 + "...", "%" * 30532 + "...", "x" * 30000, "echo wait..."]
+    text = "".join(event(CommandLine=line) for line in lines)
+    processes = read_process_starts(save(tmp_path, f"<Events>{text}</Events>"))
+    assert [process.command_line_cut for process in processes] == [True, True, False, False]
+
+
 def test_other_sysmon_events_are_left_out(tmp_path: Path) -> None:
     assert read_process_starts(save(tmp_path, f"<Events>{event(5)}</Events>")) == []
 

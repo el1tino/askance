@@ -15,6 +15,7 @@ class ProcessStart:
     command_line: str
     parent_guid: str | None
     parent_image: str
+    command_line_cut: bool = False  # The log kept only the beginning.
 
 
 @dataclass(frozen=True, slots=True)

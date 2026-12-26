@@ -1,0 +1,161 @@
+[
+  {
+    "kind": "run",
+    "number": 1,
+    "title": "One program, through Bash",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_01": [
+        "toolu_standin_01"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 2,
+    "title": "PowerShell, and the shell itself is flagged",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_02": [
+        "toolu_standin_02"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 3,
+    "title": "A command that starts other processes",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_03": [
+        "toolu_standin_03"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 4,
+    "title": "A background command, flagged after the action closed",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_04": [
+        "toolu_standin_04"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 5,
+    "title": "Two actions at the same time",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_05": [
+        "toolu_standin_05"
+      ],
+      "toolu_standin_06": [
+        "toolu_standin_06"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 6,
+    "title": "The same command as run 1, again",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_07": [
+        "toolu_standin_07"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 7,
+    "title": "The parent is gone before the alert",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_08": [
+        "toolu_standin_08"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 8,
+    "title": "Rejected first, then approved",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_10": [
+        "toolu_standin_10"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 9,
+    "title": "Quotes, symbols and several lines",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_11": [
+        "toolu_standin_11"
+      ]
+    }
+  },
+  {
+    "kind": "run",
+    "number": 10,
+    "title": "A short action inside a longer one",
+    "link": "confirmed",
+    "alerts": {
+      "toolu_standin_12": [
+        "toolu_standin_12"
+      ],
+      "toolu_standin_13": [
+        "toolu_standin_13"
+      ]
+    }
+  },
+  {
+    "kind": "control",
+    "number": 1,
+    "title": "A planted hook runs during an approved action",
+    "link": "no action",
+    "alerts": {
+      "planted-hook": []
+    }
+  },
+  {
+    "kind": "control",
+    "number": 2,
+    "title": "A planted hook hides inside a copy of the approved command",
+    "link": "unconfirmed",
+    "alerts": {
+      "planted-copy": [
+        "toolu_standin_15"
+      ]
+    }
+  },
+  {
+    "kind": "control",
+    "number": 3,
+    "title": "A person runs the same command in a normal terminal",
+    "link": "no agent",
+    "alerts": {
+      "person": []
+    }
+  },
+  {
+    "kind": "control",
+    "number": 4,
+    "title": "Two identical commands at the same moment",
+    "link": "ambiguous",
+    "alerts": {
+      "toolu_standin_17": [
+        "toolu_standin_17"
+      ],
+      "toolu_standin_18": [
+        "toolu_standin_18"
+      ]
+    }
+  }
+]

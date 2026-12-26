@@ -39,10 +39,12 @@ def compare(recorded: str | None, image: str, command_line: str) -> Text:
     arguments = split_command_line(command_line)
     command = _unwrap(image, arguments)
     if command is not None:
-        return Text.SAME if command == recorded else Text.DIFFERENT
-    whole_words = re.compile(rf"(?<!\w){re.escape(recorded)}(?!\w)")
+        if command == recorded:
+            return Text.SAME
+        return Text.UNKNOWN if _loose(command) == _loose(recorded) else Text.DIFFERENT
+    whole_words = re.compile(rf"(?<!\w){re.escape(_loose(recorded))}(?!\w)")
     for text in (command_line, *arguments):
-        text = _newlines(text)
+        text = _loose(text)
         if whole_words.search(text) or whole_words.search(text.replace(_QUOTE_IN_BASH, "'")):
             return Text.UNKNOWN
     return Text.DIFFERENT
@@ -121,6 +123,11 @@ def _unwrap_powershell(options: list[str]) -> str | None:
         else:
             return None
     return None
+
+
+def _loose(text: str) -> str:
+    """Hide what some logs change: line breaks become spaces, control characters ``_``."""
+    return re.sub(r"[\x00-\x1f]", "_", re.sub(r"[ \t\r\n]+", " ", text)).strip()
 
 
 def _newlines(text: str) -> str:

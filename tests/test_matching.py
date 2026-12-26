@@ -1,5 +1,6 @@
 """Linking a flagged process to a recorded agent action."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from askance.matching import Link, Match, match
@@ -135,6 +136,12 @@ def test_a_planted_process_during_an_approved_action_has_no_action() -> None:
 
 def test_time_alone_gives_an_unconfirmed_link() -> None:
     result = find(leaf, [agent, shell, tool, leaf], [action("a", 9, 20, None)])
+    assert result.link is Link.UNCONFIRMED
+
+
+def test_a_command_the_log_cut_short_gives_an_unconfirmed_link() -> None:
+    cut = replace(shell, command_line="bash -c xxx...", command_line_cut=True)
+    result = find(cut, [agent, cut], [action("a", 9, 20)])
     assert result.link is Link.UNCONFIRMED
 
 

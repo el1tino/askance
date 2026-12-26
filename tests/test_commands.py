@@ -53,6 +53,25 @@ def test_windows_line_endings_do_not_matter() -> None:
     assert compare("echo a\r\necho b", BASH, wrapped("echo a\necho b")) is Text.SAME
 
 
+# The downloadable Sysmon writes line breaks as spaces, and every Sysmon writes control
+# characters as underscores. What was really there is lost, so it cannot be confirmed.
+@pytest.mark.parametrize(
+    ("recorded", "logged"),
+    [
+        ("echo a\necho b", "echo a echo b"),
+        ("echo a\r\necho b", "echo a  echo b"),
+        ("echo a\x1fb", "echo a_b"),
+        ("printf '\x1b[0m'", "printf '\"'\"'_[0m'\"'\"'"),
+    ],
+)
+def test_text_the_log_has_changed_cannot_be_confirmed(recorded: str, logged: str) -> None:
+    assert compare(recorded, BASH, wrapped(logged)) is Text.UNKNOWN
+
+
+def test_a_changed_line_break_in_an_unfamiliar_wrapper_cannot_be_confirmed() -> None:
+    assert compare("echo a\necho b", BASH, bash_line("run echo a echo b")) is Text.UNKNOWN
+
+
 def test_another_command_is_different() -> None:
     assert compare("npm test", BASH, wrapped("npm publish")) is Text.DIFFERENT
 
