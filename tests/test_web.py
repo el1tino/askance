@@ -16,6 +16,7 @@ from starlette.testclient import TestClient
 from askance import demo
 from askance.importers import read_evidence
 from askance.importers.helpers import Helper
+from askance.records import Source
 from askance.web.app import create_app
 
 PASSWORD = "correct-horse"  # noqa: S105
@@ -365,3 +366,41 @@ def test_the_cut_mark_stands_outside_the_copied_text(show: Open) -> None:
     scene.alert_details = {"title": "x" * 300}
     scene.flag(scene.agent().action("npm test", 900).program)
     assert "x</span> (cut)" in show(scene).get("/").text
+
+
+def test_a_moment_on_another_day_shows_its_date(show: Open) -> None:
+    scene = Scene()
+    scene.alert_details = {"createdDateTime": "2026-01-06T00:01:00Z"}
+    scene.flag(scene.agent().action("npm test", 900).program)
+    accounts = show(scene).get("/alerts/1").text.split('<div class="accounts">')[1]
+    dates = re.findall(r'<span class="day">(.*?)</span>', accounts)
+    assert dates == ["2026-01-06"]
+
+
+def test_two_pages_on_one_pc_do_not_sign_each_other_out(client: TestClient) -> None:
+    other = TestClient(create_app(demo.read(), demo.AGENT, PASSWORD), "http://127.0.0.1:8322")
+    assert sign_in(client) == 303
+    assert sign_in(other) == 303
+    client.cookies.update(other.cookies)  # One browser. Cookies do not know ports.
+    assert client.get("/", follow_redirects=False).status_code == 200
+
+
+def test_the_list_says_if_alerts_are_missing_in_the_file(tmp_path: Path) -> None:
+    listed = json.loads(demo.FILES[Source.ALERT].read_text("utf-8")) | {"@odata.nextLink": "x"}
+    (tmp_path / "alerts.json").write_text(json.dumps(listed), "utf-8")
+    evidence = read_evidence({Source.ALERT: tmp_path / "alerts.json"})
+    client = TestClient(create_app(evidence, demo.AGENT, PASSWORD), HOME)
+    assert sign_in(client) == 303
+    assert "</strong> this is only a part of a longer list of alerts." in client.get("/").text
+
+
+def test_the_page_shows_what_defender_says_if_it_differs(show: Open) -> None:
+    scene = Scene()
+    program = scene.agent().action("npm test", 900).program
+    scene.flag(program, processCommandLine="bash -c evil")
+    page = show(scene).get("/alerts/1").text
+    assert "Defender shows another command line" in page
+    assert '<pre class="copied">bash -c evil</pre>' in page
+
+    scene.flagged = [(program, {})]
+    assert "Defender shows another" not in show(scene).get("/alerts/1").text

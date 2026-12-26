@@ -36,6 +36,12 @@ DEFENDER_TEST = (
 )
 
 
+def file_details(path: str) -> dict[str, str]:
+    """In the form Microsoft Graph uses."""
+    folder, _, name = path.rpartition("\\")
+    return {"fileName": name, "filePath": folder}
+
+
 @dataclass
 class Program:
     """A process that ran on the PC."""
@@ -164,14 +170,16 @@ class Scene:
             {"@odata.type": f"{GRAPH}deviceEvidence", "deviceDnsName": "dev-pc.example.com"}
         ]
         for program, changes in self.flagged:
-            folder, _, name = program.image.rpartition("\\")
+            parent = program.parent or self.desktop
             evidence.append(
                 {
                     "@odata.type": f"{GRAPH}processEvidence",
                     "processId": program.pid,
                     "processCreationDateTime": self.stamp(program.at),
                     "processCommandLine": program.line,
-                    "imageFile": {"fileName": name, "filePath": folder},
+                    "imageFile": file_details(program.image),
+                    "parentProcessId": parent.pid,
+                    "parentProcessImageFile": file_details(parent.image),
                 }
                 | changes
             )
@@ -195,6 +203,7 @@ class Scene:
                 "Image": program.image,
                 "CommandLine": program.line.replace("%", "%%"),
                 "ParentProcessGuid": parent.guid,
+                "ParentProcessId": str(parent.pid),
                 "ParentImage": parent.image,
             }
             stopped = any(stop <= program.at <= start for stop, start in self.sysmon_stops)
@@ -320,15 +329,26 @@ class Agent:
         source: str = "user_temporary",
         lasts: float | None = 5,
         starts_shell: bool = True,
+        tool_input: int = 0,
     ) -> Action:
-        """The agent asks, somebody or something says yes, and the command runs."""
+        """The agent asks, somebody or something says yes, and the command runs.
+
+        ``tool_input`` is how many characters of the command the result repeats. The
+        documentation says 512, and that the size of the whole input is always given.
+        """
         action_id = f"toolu_{self.number}_{len(self.actions) + 1:02}"
         details = {"tool_use_id": action_id, "tool_name": tool}
-        # The documentation lists no command for the PowerShell tool.
+        # The documentation lists no command here for the PowerShell tool.
         details["tool_parameters"] = json.dumps({"full_command": command} if tool == "Bash" else {})
         decision = self.event("tool_decision", at, decision="accept", source=source, **details)
         result = None
         if lasts is not None:
+            if tool_input:
+                whole = json.dumps({"command": command}, separators=(",", ":"))
+                details["tool_input_size_bytes"] = str(len(whole.encode()))
+                details["tool_input"] = json.dumps(
+                    {"command": command[:tool_input]}, separators=(",", ":")
+                )
             result = self.event("tool_result", at + lasts, decision_source=source, **details)
         shell = self.shell(command, at + 0.02, tool=tool) if starts_shell else None
         action = Action(action_id, tool, command, decision, result, shell)

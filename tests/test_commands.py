@@ -5,7 +5,13 @@ from subprocess import list2cmdline
 
 import pytest
 
-from askance.commands import Text, compare, is_usual_shell, split_command_line
+from askance.commands import (
+    Text,
+    compare,
+    is_usual_shell,
+    same_arguments,
+    split_command_line,
+)
 
 BASH = r"C:\Program Files\Git\bin\bash.exe"
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -167,3 +173,23 @@ def test_without_a_recorded_command_nothing_can_be_compared(recorded: str | None
 )
 def test_only_an_administrator_can_change_the_usual_shell_folders(image: str, usual: bool) -> None:
     assert is_usual_shell(image) is usual
+
+
+@pytest.mark.parametrize(
+    ("alert", "log", "same"),
+    [
+        ("node x.js", "node x.js", True),
+        ('"node.exe" x.js', r'"C:\Program Files\nodejs\node.exe" x.js', True),
+        ('"node.exe" x.js', r"C:\Program Files\nodejs\node.exe x.js", True),  # Without quotes.
+        ('"node.exe" x.js', r"c:\program files\NODEJS\node.exe  x.js ", True),
+        ('"node.exe"', r"C:\Program Files\nodejs\node.exe", True),
+        ('node -e "a\nb"', 'node -e "a b"', True),  # Some logs change line breaks.
+        ("node x.js", "node y.js", False),
+        ("node x.js", "node", False),
+        ("node y.js x.js", "node x.js", False),
+        ("node X.js", "node x.js", False),
+        ('node "x.js"', "node x.js", False),
+    ],
+)
+def test_the_alert_and_the_log_show_the_same_arguments(alert: str, log: str, same: bool) -> None:
+    assert same_arguments(alert, log, r"C:\Program Files\nodejs\node.exe") is same

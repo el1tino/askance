@@ -86,7 +86,8 @@ an attacker could use the real Claude Code to send events, so it would still not
 | Clears the log | The log then starts later and does not cover the time before. Never Explained | The same |
 | **Tells Sysmon to ignore some programs** | Nothing. The record numbers have no hole then | A process that is not in the log gives Not explained. A hidden program below an approved command is not noticed |
 | Changes the clock | Shows it. Never Explained during that time | |
-| Injects code into an approved program, or fakes its parent | Nothing | **Explained** |
+| Injects code into an approved program | Nothing | **Explained** |
+| Fakes the parent or the command line of a program. This often needs no administrator | Compares the alert with Sysmon. Never Explained if they differ | **Explained** if both logs are fooled. We have not tested what Defender notices |
 
 ### 5. The person who exports the files
 
@@ -119,20 +120,22 @@ vulnerability was listed for any of the libraries. That can change every day.
 
 ## How this was checked
 
-- **92 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
+- **97 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
   misses.
-- **Every rule was removed once**, 52 in the engine and 27 on the web page. A test had to fail each
+- **Every rule was removed once**, 69 for the verdicts and the import, and 31 for the web page. A test had to fail each
   time.
 - **Damaged and hostile files:** 1,600 broken versions of the files, with impossible dates and
   numbers. Askance either read them or refused them with a message.
 - **Our own review** of the whole code. It is not an independent one.
 
-### What the last review found
+### What the reviews found
 
 All of these are fixed, each with a test that failed before.
 
 | Finding | What could happen |
 |---|---|
+| The alert's parent and command line were never compared with Sysmon | A wrong Explained |
+| An alert without evidence was left out without a word | An analyst would not know that it exists |
 | MITRE renumbered the techniques for switching off protection | A wrong Explained |
 | PowerShell could run the user's start-up script first | A wrong Explained |
 | After lost events, a saved rule could be taken for a click if two programs used one session | A wrong Explained |
@@ -143,5 +146,5 @@ All of these are fixed, each with a test that failed before.
 | Error messages printed control characters from the file | Text in the terminal could be hidden or faked |
 | Time grew with the square of the file size in five places | One hostile file could block Askance for a long time |
 
-The last ones only affect the analyst's PC. The first three are the reason to stay careful: they
+The last ones only affect the analyst's PC. Those with a wrong Explained are the reason to stay careful: they
 were found by looking for them, after all tests had passed.

@@ -45,7 +45,7 @@
 {% endfor %}
 </ul>
 {% if finding.missing %}
-<h3>What is missing</h3>
+<h3>What is missing or does not fit</h3>
 <ul>
 {% for item in finding.missing %}
 <li>{{ recorded(item) }}</li>
@@ -65,7 +65,7 @@
 {% for row in view.timeline(finding, alert, evidence) %}
 <li class="{{ "link-" ~ row.link | replace(" ", "-") if row.link else "" }}{{ " flagged" if row.flagged else "" }}">
 {% if row.time %}
-<time datetime="{{ row.time.isoformat() }}">{{ row.time | clock }}</time>
+<time datetime="{{ row.time.isoformat() }}">{% if row.time.date() != finding.flagged.started.date() %}<span class="day">{{ row.time.date().isoformat() }}</span> {% endif %}{{ row.time | clock }}</time>
 {% else %}
 <span class="earlier">Earlier</span>
 {% endif %}
@@ -116,6 +116,10 @@
 {% endif %}
 {% if step.path %}<p class="path">{{ short(step.path) }}</p>{% endif %}
 {% if step.process %}{{ copied(step.process.command_line) }}{% endif %}
+{% if loop.last and defender_shows(finding) %}
+<p>Defender shows another command line:</p>
+{{ copied(defender_shows(finding)) }}
+{% endif %}
 </li>
 {% else %}
 <li class="depth-0">

@@ -10,7 +10,7 @@ The full table is [below](#all-cases). It lists every case, including the misses
 
 | Test | What is real | Result |
 |---|---|---|
-| 92 labelled cases | Nothing. All files are made up | 88 right (95.7%), no wrong Explained |
+| 97 labelled cases | Nothing. All files are made up | 93 right (95.9%), no wrong Explained |
 | 3,600 random scenes with a known truth | Nothing. All files are made up | No wrong Explained, 725 right Explained |
 | 61 verdicts on three fresh Windows machines | Windows, shells, processes and Sysmon records | 61 right in the final version. One earlier run got 60 |
 
@@ -58,12 +58,18 @@ is the order in which things happened. The git history shows the same.
    Windows had used the number of a finished process again within a second. Askance now also
    compares the program's name. See [Matching test](MATCHING.md#what-failed-later).
 
-So there were eight ways to a wrong Explained during development, and each time a review found
+7. After version one was finished, the whole product was tried once more, the way an analyst would
+   use it. **Two more ways to a wrong Explained were found.** They were added as cases, then fixed:
+   - The alert named another parent than the Sysmon log. Askance did not compare them.
+   - The alert showed another command line than the Sysmon log. Askance did not compare them.
+
+So there were ten ways to a wrong Explained during development, and each time a review found
 them, not the cases that existed before. No wrong Explained is known in the final version. That
 does not mean there is none.
 
 Every rule was also removed once, to check that a test then fails. In Phase 3, 9 of 37 removed
-rules went unnoticed at first, in Phase 5 another 4 of 52. The tests were extended until all
+rules went unnoticed at first, in Phase 5 another 4 of 52, and
+in the last check 1 of 17 new ones. The tests were extended until all
 were noticed.
 
 ## The misses
@@ -80,14 +86,14 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 ## All cases
 
 <!-- results: written by lab/verdicts/score.py -->
-**88 of 92 cases right (95.7%). Wrong Explained verdicts: 0.**
+**93 of 97 cases right (95.9%). Wrong Explained verdicts: 0.**
 
 | Right answer | Explained | Agent action, needs review | Possible hijack | Not explained |
 |---|---|---|---|---|
-| Explained | 16 |  |  |  |
-| Agent action, needs review |  | 36 | 1 |  |
+| Explained | 18 |  |  |  |
+| Agent action, needs review |  | 37 | 1 |  |
 | Possible hijack |  | 1 | 10 |  |
-| Not explained |  |  | 2 | 26 |
+| Not explained |  |  | 2 | 28 |
 
 ### One alert, four stories
 
@@ -236,6 +242,21 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 | Blank letters | The approved command contains letters that look like an empty space. | Agent action, needs review | Agent action, needs review | ok |
 | PowerShell with a profile | The start-up script of the user runs before the approved command. | Agent action, needs review | Agent action, needs review | ok |
 | Resumed without a person | A second program goes on with the session. It has lost events, and a saved rule says yes. | Agent action, needs review | Agent action, needs review | ok |
+
+### The alert against the Sysmon log
+
+| Case | What happened | Right | Askance | |
+|---|---|---|---|---|
+| Faked parent | Another program starts it and names the approved shell as its parent. Defender sees that. | Not explained | Not explained | ok |
+| Faked command line | The program shows Sysmon a harmless text. Defender shows another one. | Not explained | Not explained | ok |
+| Short program name | Defender leaves out the folder of the program, as in Microsoft's example. | Explained | Explained | ok |
+
+### PowerShell without hook records
+
+| Case | What happened | Right | Askance | |
+|---|---|---|---|---|
+| Command in the tool input | A person clicks yes. The telemetry has the whole command, but in another field. | Explained | Explained | ok |
+| Long command in the tool input | A person clicks yes. Claude Code cuts the command after 512 characters. | Agent action, needs review | Agent action, needs review | ok |
 
 ### Alerts about several processes
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import short, times %}
+{% from "macros.html" import recorded, short, times %}
 {% block title %}Alerts{% endblock %}
 {% block content %}
 <main>
@@ -9,6 +9,9 @@
 {% else %}
 <p>The most urgent ones come first.</p>
 {% endif %}
+{% for gap in gaps %}
+<p><strong>Check the alert file:</strong> {{ recorded(gap.show()) }}.</p>
+{% endfor %}
 <ol class="alerts">
 {% for number, judgement in listed %}
 {% set alert = judgement.alert %}

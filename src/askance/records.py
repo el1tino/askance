@@ -79,6 +79,7 @@ class ProcessStart:
     command_line_cut: bool = False  # The log kept only the beginning.
     sensitive: tuple[str, ...] = ()  # What it touches on the sensitive list.
     helper: str | None = None  # Its name on the administrator's list of helpers.
+    parent_pid: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +124,8 @@ class FlaggedProcess:
     image: str | None = None
     command_line: str | None = None
     computer: str | None = None
+    parent_pid: int | None = None
+    parent_image: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

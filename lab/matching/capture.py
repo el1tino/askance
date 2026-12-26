@@ -93,7 +93,10 @@ def used_twice(starts: Iterable[ProcessStart]) -> int:
 
 
 def made_up_alert(record: dict[str, Any]) -> dict[str, Any]:
-    """In the form Microsoft Graph returns, for a process Defender never complained about."""
+    """In the form Microsoft Graph returns, for a process Defender never complained about.
+
+    The process itself said who it is. So what Askance compares comes from two sources.
+    """
     folder, _, name = record["image"].rpartition("\\")
     return {
         "id": record["label"],
@@ -107,6 +110,8 @@ def made_up_alert(record: dict[str, Any]) -> dict[str, Any]:
                 "@odata.type": "#microsoft.graph.security.processEvidence",
                 "processId": record["pid"],
                 "processCreationDateTime": record["started"],
+                "processCommandLine": record["line"],
+                "parentProcessId": record["parent"],
                 "imageFile": {"fileName": name, "filePath": folder},
             },
         ],

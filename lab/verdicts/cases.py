@@ -21,6 +21,7 @@ from scene import (
     POWERSHELL,
     SVCHOST,
     Scene,
+    file_details,
 )
 
 from askance.records import Source
@@ -779,6 +780,59 @@ def _(s: Scene) -> None:
         event.lost = True
     printed.action("npm run lint", 900)
     s.flag(printed.action("npm test", 950).program)
+
+
+CONTRADICTION = "The alert against the Sysmon log"
+
+
+@case(
+    CONTRADICTION, NOT_EXPLAINED, "Faked parent",
+    "Another program starts it and names the approved shell as its parent. Defender sees that.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    shell = s.agent().action("npm run dev", 900, lasts=600).program
+    loader = s.start(r"C:\Users\dev\Downloads\loader.exe", "loader.exe", at=950)
+    program = s.start(NODE, "node x.js", at=951, parent=shell)
+    s.flag(program, parentProcessId=loader.pid, parentProcessImageFile=file_details(loader.image))
+
+
+@case(
+    CONTRADICTION, NOT_EXPLAINED, "Faked command line",
+    "The program shows Sysmon a harmless text. Defender shows another one.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    shell = s.agent().action("npm test", 900).program
+    s.flag(s.start(NODE, "node jest", at=901, parent=shell), processCommandLine="node upload.js")
+
+
+@case(
+    CONTRADICTION, EXPLAINED, "Short program name",
+    "Defender leaves out the folder of the program, as in Microsoft's example.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    shell = s.agent().action("npm test", 900).program
+    program = s.start(NODE, f'"{NODE}" jest --ci', at=901, parent=shell)
+    s.flag(program, processCommandLine='"node.exe" jest --ci')
+
+
+POWERSHELL_TOOL = "PowerShell without hook records"
+
+
+@case(
+    POWERSHELL_TOOL, EXPLAINED, "Command in the tool input",
+    "A person clicks yes. The telemetry has the whole command, but in another field.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    s.flag(s.agent().action("Get-Date", 900, tool="PowerShell", tool_input=512).program)
+
+
+@case(
+    POWERSHELL_TOOL, REVIEW, "Long command in the tool input",
+    "A person clicks yes. Claude Code cuts the command after 512 characters.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    command = "Write-Output " + "a" * 600
+    s.flag(s.agent().action(command, 900, tool="PowerShell", tool_input=512).program)
 
 
 SEVERAL = "Alerts about several processes"

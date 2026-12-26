@@ -18,6 +18,11 @@
           "imageFile": {
             "fileName": "powershell.exe",
             "filePath": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+          },
+          "parentProcessId": 1488,
+          "parentProcessImageFile": {
+            "fileName": "claude.exe",
+            "filePath": "C:\\Users\\dev\\.local\\bin"
           }
         }
       ]
@@ -40,6 +45,11 @@
           "imageFile": {
             "fileName": "powershell.exe",
             "filePath": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+          },
+          "parentProcessId": 1500,
+          "parentProcessImageFile": {
+            "fileName": "claude.exe",
+            "filePath": "C:\\Users\\dev\\.local\\bin"
           }
         }
       ]
@@ -62,6 +72,11 @@
           "imageFile": {
             "fileName": "powershell.exe",
             "filePath": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+          },
+          "parentProcessId": 1512,
+          "parentProcessImageFile": {
+            "fileName": "claude.exe",
+            "filePath": "C:\\Users\\dev\\.local\\bin"
           }
         }
       ]
@@ -84,6 +99,11 @@
           "imageFile": {
             "fileName": "powershell.exe",
             "filePath": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+          },
+          "parentProcessId": 1520,
+          "parentProcessImageFile": {
+            "fileName": "cmd.exe",
+            "filePath": "C:\\Windows\\System32"
           }
         }
       ]

@@ -97,6 +97,7 @@ def _event(path: Path, element: ET.Element) -> _Event:
 
 def _process(path: Path, event: _Event) -> ProcessStart:
     data = event.data
+    parent_pid = data.get("ParentProcessId")
     try:
         logged = data["CommandLine"]
         return ProcessStart(
@@ -112,6 +113,7 @@ def _process(path: Path, event: _Event) -> ProcessStart:
             record_id=str(event.number),
             computer=event.computer,
             command_line_cut=len(logged) > _CUT_LENGTH and logged.endswith("..."),
+            parent_pid=int(parent_pid) if parent_pid else None,
         )
     except KeyError as missing:
         problem = f"Sysmon record {event.number}: the field {missing} is missing"

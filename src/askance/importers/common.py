@@ -3,7 +3,7 @@
 import codecs
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +85,10 @@ def read_time(text: Any) -> datetime:
     time = datetime.fromisoformat(text)
     if time.tzinfo is None:
         raise ValueError("a time without a time zone")
-    return time
+    try:
+        return time.astimezone(UTC)  # The pages show UTC only.
+    except OverflowError as error:
+        raise ValueError("a time outside the calendar") from error
 
 
 def clock_changes(times: Iterable[datetime]) -> Iterator[Gap]:

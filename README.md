@@ -78,13 +78,13 @@ The worst mistake is a wrong **Explained**, because an analyst may then stop loo
 
 | Test | Result | What is real in it |
 |---|---|---|
-| [92 labelled cases](docs/VERDICTS.md) | 88 right (95.7%), no wrong Explained | Nothing. All files are made up |
+| [97 labelled cases](docs/VERDICTS.md) | 93 right (95.9%), no wrong Explained | Nothing. All files are made up |
 | 3,600 random scenes | No wrong Explained | Nothing. All files are made up |
 | [Ten runs on Windows](docs/MATCHING.md), on three machines | All linked to the right action | Windows, the shells and the Sysmon records |
 | [Ten Sigma rules](docs/RULES.md) | Each finds its risky events and leaves the harmless ones alone | Nothing. All events are made up |
 
 The cases and the program have the same author, so this is not an independent score. During
-development, reviews found eight ways to a wrong Explained that no case had shown. All are fixed,
+development, reviews found ten ways to a wrong Explained that no case had shown. All are fixed,
 and [each one is described](docs/VERDICTS.md#how-the-numbers-came-about). There may be more.
 
 ## Limits

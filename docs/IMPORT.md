@@ -38,6 +38,21 @@ developer's PC.
 Export **everything** for the time you are interested in. Records you filter out look the
 same as records someone deleted.
 
+- **Alert:** open the alert in Defender and copy its ID. It is the part of the address after
+  `/alerts/` and before the question mark. Then, in PowerShell with the
+  [Microsoft.Graph.Authentication](https://learn.microsoft.com/en-us/powershell/microsoftgraph/installation)
+  module:
+
+  ```powershell
+  Connect-MgGraph -Scopes SecurityAlert.Read.All
+  Invoke-MgGraphRequest -Uri "https://graph.microsoft.com/v1.0/security/alerts_v2/ALERT-ID" -OutputFilePath alert.json
+  ```
+
+  This only reads. It needs the role Security Reader or a higher one, and an administrator may
+  have to allow it first. These steps come from Microsoft's documentation. **We have not run
+  them.** Several alerts in one file work too. If you save them with `ConvertTo-Json`, add
+  `-Depth 20`, or PowerShell cuts off the evidence.
+
 - **Sysmon:** all event types, not only process starts. In Windows PowerShell, as
   administrator:
 
@@ -48,7 +63,9 @@ same as records someone deleted.
 
 - **Telemetry:** all events, not only tool events. Commands are included only if
   `OTEL_LOG_TOOL_DETAILS=1` was set, and the computer's name only with
-  `OTEL_RESOURCE_INCLUDE_HOST=1`.
+  `OTEL_RESOURCE_INCLUDE_HOST=1`. Bash commands are in one field, and PowerShell commands in
+  another, which Claude Code cuts after 512 characters. Askance uses that field only if its size
+  shows that nothing is missing.
 
 ## Gaps
 
@@ -62,6 +79,9 @@ same as records someone deleted.
 | Records go up in number but back in time | "the clock was set back", with the times that cannot be trusted |
 | Telemetry has no event numbers | "cannot be checked for gaps" |
 | A line is damaged | "line 7 cannot be read" |
+| Defender returned only the first page of a list | "this is only a part of a longer list of alerts" |
+| An entry in the alert file is not an alert | "1 entry is not an alert and was left out" |
+| An alert came without its evidence | The alert is shown, with a note, and is Not explained |
 | A needed file was not given | "not given: the verdict can never be Explained" |
 
 Askance also keeps which time each file covers, for each computer and each run of the agent.
@@ -69,7 +89,8 @@ Askance also keeps which time each file covers, for each computer and each run o
 If two sources disagree about a command or an approval, the field stays empty and a note
 says why. Askance does not pick a side.
 
-A damaged Sysmon or alert file is refused, with a message that says what is wrong.
+A damaged Sysmon or alert file is refused, with a message that says what is wrong. So is a file
+that was given as hook records but has none in it, and a second file of the same kind.
 
 ## What is decided before secrets are removed
 
@@ -130,6 +151,7 @@ split at quotes, and a test with 3,000 random commands covers it.
 - [OpenTelemetry file exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/fileexporter/README.md)
 - [Claude Code telemetry](https://code.claude.com/docs/en/monitoring-usage) and
   [hooks](https://code.claude.com/docs/en/hooks)
-- [Alerts](https://learn.microsoft.com/en-us/graph/api/security-list-alerts_v2) and
+- [One alert](https://learn.microsoft.com/en-us/graph/api/security-alert-get),
+  [a list of alerts](https://learn.microsoft.com/en-us/graph/api/security-list-alerts_v2) and
   [process evidence](https://learn.microsoft.com/en-us/graph/api/resources/security-processevidence)
   in Microsoft Graph

@@ -26,12 +26,23 @@ def started() -> datetime:
     return datetime(1601, 1, 1, tzinfo=UTC) + timedelta(microseconds=times[0].value // 10)
 
 
+def command_line() -> str:
+    """What Windows says, not what Python made of it."""
+    if sys.platform != "win32":
+        raise SystemExit("Windows only")
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.GetCommandLineW.restype = ctypes.c_wchar_p
+    return str(kernel.GetCommandLineW())
+
+
 if __name__ == "__main__":
     time.sleep(1)  # Long enough for a short-lived parent to be gone.
     label = os.environ["ASKANCE_LABEL"]
     record = {
         "label": label,
         "pid": os.getpid(),
+        "parent": os.getppid(),
+        "line": command_line(),
         "image": sys.executable,
         "started": started().isoformat(),
     }

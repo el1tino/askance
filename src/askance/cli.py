@@ -3,10 +3,12 @@
 import argparse
 import io
 import ntpath
+import os
 import sys
 from collections.abc import Iterator, Sequence
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 from askance import demo
 from askance.importers import ImportProblem, read_evidence
@@ -15,7 +17,7 @@ from askance.importers.helpers import read_helpers
 from askance.matching import Link, Match, match
 from askance.records import NEEDED, Evidence, Source, SourceFile, show_time
 from askance.text import safe
-from askance.verdict import Finding, judge
+from askance.verdict import Finding, defender_shows, judge
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -35,7 +37,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         _add_files(command, alert_needed=command is not inspect)
     for command in (serve, verdict):
         command.add_argument(
-            "--helpers", type=Path, help="administrator's list of known helper programs, as TOML"
+            "--helpers",
+            type=Path,
+            action=_Once,
+            help="administrator's list of known helper programs, as TOML",
         )
     for command in (show_demo, serve):
         command.add_argument(
@@ -47,7 +52,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if options.command == "demo":
             evidence, agent, stories = demo.read(), demo.AGENT, demo.STORIES
         else:
-            evidence, agent, stories = _read(options), options.agent.lower(), None
+            evidence, agent, stories = _read(options), options.agent, None
     except ImportProblem as problem:
         parser.error(safe(str(problem)))  # It may quote the file.
 
@@ -64,8 +69,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):  # Older Windows consoles lack many letters.
         sys.stdout.reconfigure(errors="backslashreplace")
     show = _verdicts if options.command == "verdict" else _report
-    for line in show(evidence, agent):
-        print(line)
+    try:
+        for line in show(evidence, agent):
+            print(line)
+        sys.stdout.flush()
+    except BrokenPipeError:  # Whoever reads this, such as ``head``, has seen enough.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 def _read(options: argparse.Namespace) -> Evidence:
@@ -79,25 +88,52 @@ def _read(options: argparse.Namespace) -> Evidence:
 
 
 def _port(text: str) -> int:
-    port = int(text)
-    if not 0 <= port <= 65535:
-        raise ValueError
-    return port
+    if not (text.isascii() and text.isdigit() and int(text[:9]) <= 65535):
+        raise argparse.ArgumentTypeError("must be a number from 0 to 65535")
+    return int(text)
+
+
+def _program(text: str) -> str:
+    """``claude``, ``claude.exe`` and its full path all mean the same program."""
+    name = ntpath.basename(text.strip()).lower()
+    if not name:
+        raise argparse.ArgumentTypeError("must be the name of a program, such as claude.exe")
+    return name if name.endswith(".exe") else f"{name}.exe"
+
+
+class _Once(argparse.Action):
+    """Refuse a second file of the same kind. Otherwise the first one would silently not count."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest) is not None:
+            raise argparse.ArgumentError(self, "can be given only once")
+        setattr(namespace, self.dest, values)
 
 
 def _add_files(command: argparse.ArgumentParser, *, alert_needed: bool) -> None:
     command.add_argument(
         "--alert",
         type=Path,
+        action=_Once,
         required=alert_needed,
         help="Defender alert, as JSON from Microsoft Graph",
     )
-    command.add_argument("--telemetry", type=Path, help="Claude Code telemetry, as OTLP JSON lines")
-    command.add_argument("--sysmon", type=Path, help="the whole Sysmon log, saved as XML")
-    command.add_argument("--hooks", type=Path, help="Claude Code hook records, one per line")
+    for name, what in (
+        ("--telemetry", "Claude Code telemetry, as OTLP JSON lines"),
+        ("--sysmon", "the whole Sysmon log, saved as XML"),
+        ("--hooks", "Claude Code hook records, one per line"),
+    ):
+        command.add_argument(name, type=Path, action=_Once, help=what)
     command.add_argument(
         "--protected",
         nargs="+",
+        action="extend",
         default=[],
         metavar="FILE",
         choices=[source.value for source in Source],
@@ -105,7 +141,10 @@ def _add_files(command: argparse.ArgumentParser, *, alert_needed: bool) -> None:
         "All others count as changeable.",
     )
     command.add_argument(
-        "--agent", default="claude.exe", help="program name of the agent (default: %(default)s)"
+        "--agent",
+        type=_program,
+        default="claude.exe",
+        help="program name of the agent (default: %(default)s)",
     )
 
 
@@ -128,7 +167,7 @@ def _finding(finding: Finding, *, alone: bool) -> Iterator[str]:
     yield f"\n  Process {finding.flagged.pid}, started {show_time(finding.flagged.started)}{result}"
     yield from (f"  - {safe(reason)}" for reason in finding.reasons)
     if finding.missing:
-        yield "  Missing"
+        yield "  Missing or does not fit"
         yield from (f"  - {safe(item)}" for item in finding.missing)
     if finding.match.chain:
         yield "  Evidence"
@@ -136,6 +175,8 @@ def _finding(finding: Finding, *, alone: bool) -> Iterator[str]:
         about = f"Sysmon record {process.record_id}, {show_time(process.started)}"
         name = ntpath.basename(process.image)
         yield f"  - {safe(f'{about}, {name}: {process.command_line}')}"
+    if other := defender_shows(finding):
+        yield f"  - Defender shows this command line: {safe(other)}"
     if finding.match.trail_ends_at:
         yield f"  - Started by {safe(finding.match.trail_ends_at)}"
     for action in finding.match.candidates:

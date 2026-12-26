@@ -1,7 +1,9 @@
 """The verdict engine: every labelled case, and the rules one by one."""
 
+import json
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +14,8 @@ from scene import BASH, NODE, SVCHOST, Scene
 from score import give_verdict
 
 from askance.importers import read_evidence
-from askance.records import Source
-from askance.verdict import Finding, Judgement, Verdict
+from askance.records import FlaggedProcess, ProcessStart, Source
+from askance.verdict import Finding, Judgement, Verdict, contradictions
 from askance.verdict import judge as judge_alert
 
 Judge = Callable[[Scene], Judgement]
@@ -318,3 +320,103 @@ def test_telemetry_of_another_computer_covers_nothing_here(judge: Judge) -> None
     scene.computer = "DEV-PC"
     scene.flag(scene.agent(telemetry=False).shell("node x.js", 950))
     assert judge(scene).verdict is Verdict.NOT_EXPLAINED
+
+
+EVIL = {"fileName": "evil.exe", "filePath": r"C:\Users\dev"}
+
+
+@pytest.mark.parametrize(
+    ("changes", "says"),
+    [
+        ({"parentProcessImageFile": EVIL}, "The alert says that evil.exe (process 1492) started"),
+        (
+            {"parentProcessId": 7},
+            "The alert says that bash.exe (process 7) started",
+        ),
+        ({"parentProcessId": 7, "parentProcessImageFile": None}, "a program (process 7) started"),
+        ({"processCommandLine": "node evil.js"}, "show different command lines"),
+    ],
+)
+def test_an_alert_that_contradicts_the_log_is_never_explained(
+    judge: Judge, changes: dict[str, Any], says: str
+) -> None:
+    scene = Scene()
+    shell = scene.agent().action("npm test", 900).program
+    scene.flag(scene.start(NODE, "node jest", at=901, parent=shell), **changes)
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.NOT_EXPLAINED
+    assert len(finding.missing) == 1 and says in finding.missing[0]
+
+
+def test_a_secret_in_the_command_line_does_not_look_like_a_contradiction(judge: Judge) -> None:
+    scene = Scene()
+    command = "node push.js --password hunter2-made-up"
+    shell = scene.agent().action(command, 900).program
+    program = scene.start(
+        NODE, f'"{NODE}" push.js --password hunter2-made-up', at=901, parent=shell
+    )
+    scene.flag(program, processCommandLine='"node.exe" push.js --password hunter2-made-up')
+    [finding] = judge(scene).findings
+    assert finding.missing == ()
+
+
+def test_a_command_line_the_log_cut_off_is_not_a_contradiction() -> None:
+    start = datetime(2026, 1, 5, tzinfo=UTC)
+    flagged = FlaggedProcess(7, start, command_line="node " + "x" * 9000)
+    process = ProcessStart("{1}", 7, start, NODE, "node xxx...", "{0}", BASH, "1", "PC")
+    assert list(contradictions(flagged, replace(process, command_line_cut=True))) == []
+    assert len(list(contradictions(flagged, process))) == 1
+
+
+def test_a_parent_the_log_does_not_know_contradicts_nothing() -> None:
+    start = datetime(2026, 1, 5, tzinfo=UTC)
+    flagged = FlaggedProcess(7, start, parent_pid=5, parent_image="evil.exe")
+    process = ProcessStart("{1}", 7, start, NODE, "node", "{0}", "-", "1", "PC", parent_pid=5)
+    assert list(contradictions(flagged, process)) == []
+    [found] = contradictions(replace(flagged, parent_pid=6), process)
+    assert "The Sysmon log says a program (process 5)." in found
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"parentProcessId": None, "parentProcessImageFile": None, "processCommandLine": None},
+        {"parentProcessImageFile": {"fileName": "BASH.EXE", "filePath": None}},
+    ],
+)
+def test_an_alert_that_says_less_than_the_log_does_not_contradict_it(
+    judge: Judge, changes: dict[str, Any]
+) -> None:
+    scene = Scene()
+    shell = scene.agent().action("npm test", 900).program
+    scene.flag(scene.start(NODE, "node jest", at=901, parent=shell), **changes)
+    assert judge(scene).verdict is Verdict.EXPLAINED
+
+
+def test_a_contradiction_does_not_make_a_possible_hijack_look_better(judge: Judge) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().shell("node x.js", 1500), parentProcessImageFile=EVIL)
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.HIJACK
+    assert any("evil.exe" in item for item in finding.missing)
+
+
+def test_a_known_helper_with_a_contradiction_is_not_a_known_helper(judge: Judge) -> None:
+    scene = Scene()
+    helper = scene.start(NODE, "node docs.js", at=901, parent=scene.agent().process)
+    scene.helpers.append(("Docs", NODE, "node docs.js"))
+    scene.flag(helper, parentProcessImageFile=EVIL)
+    assert judge(scene).verdict is Verdict.NOT_EXPLAINED
+
+
+def test_files_of_another_computer_are_named_as_the_reason(judge: Judge) -> None:
+    scene = Scene()
+    approved(scene)
+    scene.alert_details = {
+        "evidence": [
+            part | ({"deviceDnsName": "laptop-7.example.com"} if "deviceDnsName" in part else {})
+            for part in json.loads(scene.alert())["evidence"]
+        ]
+    }
+    [finding] = judge(scene).findings
+    assert finding.missing == ("The sysmon file has no records from laptop-7.example.com.",)

@@ -12,7 +12,7 @@ from askance.importers.common import (
     read_text,
     read_time,
 )
-from askance.records import Alert, FlaggedProcess
+from askance.records import Alert, FlaggedProcess, Gap
 from askance.sensitive import find_in_alert
 
 _PROCESS = "#microsoft.graph.security.processEvidence"
@@ -25,21 +25,39 @@ def read_alerts(path: Path) -> Reading[Alert]:
         content = json.loads(text)
     except (ValueError, RecursionError) as error:
         raise ImportProblem(f"{path.name}: this is not valid JSON ({error})") from error
+    more = isinstance(content, dict) and content.get("@odata.nextLink")
     if isinstance(content, dict) and isinstance(content.get("value"), list):
         content = content["value"]
     elif not isinstance(content, list):
         content = [content]
-    found = [item for item in content if isinstance(item, dict) and "evidence" in item]
+    found = [item for item in content if isinstance(item, dict) and {"evidence", "title"} & {*item}]
     if not found:
         raise ImportProblem(f"{path.name}: there are no alerts in this file")
+    left_out = len(content) - len(found)
+    gaps = []
+    if left_out:
+        what = "1 entry is not an alert and was"
+        what = what if left_out == 1 else f"{left_out} entries are not alerts and were"
+        gaps.append(Gap(None, None, f"{what} left out"))
+    if more:
+        gaps.append(Gap(None, None, "this is only a part of a longer list of alerts"))
     try:
-        return Reading(records=tuple(_alert(item) for item in found))
+        return Reading(records=tuple(_alert(item) for item in found), gaps=tuple(gaps))
     except UNREADABLE as error:
         raise ImportProblem(f"{path.name}: an alert cannot be read ({error})") from error
 
 
 def _alert(item: dict[str, Any]) -> Alert:
-    evidence = item["evidence"]
+    evidence = item.get("evidence")
+    notes: list[str] = []
+    if evidence is None:
+        notes.append("the file does not contain the evidence of this alert")
+        evidence = []
+    if not isinstance(evidence, list) or not all(isinstance(part, dict) for part in evidence):
+        raise ValueError(
+            "its evidence was cut off when the file was saved. "
+            "In PowerShell, use ConvertTo-Json -Depth 20"
+        )
     devices = {
         optional_text(part.get("mdeDeviceId")): optional_text(
             part.get("deviceDnsName") or part.get("hostName")
@@ -52,11 +70,10 @@ def _alert(item: dict[str, Any]) -> Alert:
         part for part in processes if part.get("processId") and part.get("processCreationDateTime")
     ]
     left_out = len(processes) - len(usable)
-    notes: tuple[str, ...] = ()
     if left_out:
         what = "1 process" if left_out == 1 else f"{left_out} processes"
         has = "has" if left_out == 1 else "have"
-        notes = (f"{what} in the alert {has} no process ID or start time",)
+        notes.append(f"{what} in the alert {has} no process ID or start time")
     created = item.get("createdDateTime")
     return Alert(
         alert_id=optional_text(item.get("id")),
@@ -69,7 +86,7 @@ def _alert(item: dict[str, Any]) -> Alert:
             _texts(item, "categories") + _texts(item, "category"),  # The second one is older.
             _texts(item, "mitreTechniques"),
         ),
-        notes=notes,
+        notes=tuple(notes),
     )
 
 
@@ -80,12 +97,20 @@ def _texts(item: dict[str, Any], name: str) -> list[str]:
 
 
 def _process(part: dict[str, Any], devices: dict[str | None, str | None]) -> FlaggedProcess:
-    image = part.get("imageFile") or {}
-    folder, name = optional_text(image.get("filePath")), optional_text(image.get("fileName"))
+    parent_pid = part.get("parentProcessId")
     return FlaggedProcess(
         pid=int(part["processId"]),
         started=read_time(part["processCreationDateTime"]),
-        image=f"{folder}\\{name}" if folder and name else name,
+        image=_path(part.get("imageFile")),
         command_line=optional_text(part.get("processCommandLine")),
         computer=devices.get(optional_text(part.get("mdeDeviceId"))),
+        parent_pid=int(parent_pid) if parent_pid else None,
+        parent_image=_path(part.get("parentProcessImageFile")),
     )
+
+
+def _path(details: dict[str, Any] | None) -> str | None:
+    """The full path of a program, or only its name if the alert says no more."""
+    details = details or {}
+    folder, name = optional_text(details.get("filePath")), optional_text(details.get("fileName"))
+    return f"{folder}\\{name}" if folder and name else name

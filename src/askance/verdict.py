@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 
-from askance.commands import is_usual_shell
+from askance.commands import is_usual_shell, same_arguments
 from askance.matching import CLOCK_STEP, Link, Match, match, same_computer
 from askance.records import (
     NEEDED,
@@ -99,13 +99,15 @@ def _judge_process(
         return finding(Verdict.NOT_EXPLAINED, *_not_recorded(flagged, evidence))
 
     seen = ntpath.basename(found.chain[0].image)
-    if flagged.image and ntpath.basename(flagged.image).lower() != seen.lower():
+    if flagged.image and not same_program(flagged.image, seen):
         named = quote(ntpath.basename(flagged.image))
         reason = (
             f"The alert names {named}, but the Sysmon log shows {quote(seen)} for this process."
         )
         return finding(Verdict.NOT_EXPLAINED, [reason])
 
+    conflicts = list(contradictions(flagged, found.chain[0]))
+    missing += conflicts
     if child is None:
         return finding(Verdict.NOT_EXPLAINED, *_no_agent(found, evidence, agent_names))
 
@@ -114,7 +116,10 @@ def _judge_process(
         return finding(Verdict.NOT_EXPLAINED, [reason])
 
     if found.link is Link.NO_ACTION:
-        return finding(*_no_action(child, evidence))
+        verdict, reasons, holes = _no_action(child, evidence)
+        if conflicts and verdict is Verdict.REVIEW:
+            verdict = Verdict.NOT_EXPLAINED
+        return finding(verdict, reasons, holes)
 
     case = _Case()
     _check_evidence(case, flagged, found, child, evidence)
@@ -124,7 +129,7 @@ def _judge_process(
             f"Defender's alert is about a sensitive place: {_list(alert.sensitive)}."
         )
     reasons = list(_what_happened(found, child))
-    if case.missing:
+    if case.missing or conflicts:
         reasons.append("The evidence is not complete, so this link does not count as proven.")
         return finding(Verdict.NOT_EXPLAINED, [*reasons, *case.doubts], case.missing)
     if case.doubts:
@@ -132,6 +137,45 @@ def _judge_process(
     if found.link is Link.CONFIRMED and found.candidates[0].approval is Approval.PERSON:
         return finding(Verdict.EXPLAINED, reasons)
     return finding(Verdict.NOT_EXPLAINED, [*reasons, "No rule covers this combination."])
+
+
+def contradictions(flagged: FlaggedProcess, process: ProcessStart) -> Iterator[str]:
+    """What the alert and the Sysmon log tell differently about the same process.
+
+    A program can fake its parent and its command line, and two logs may not both fall for it.
+    """
+    if _other_command_line(flagged, process):
+        yield "The alert and the Sysmon log show different command lines for this process."
+    alert_says, log_says = flagged.parent_image, process.parent_image
+    if (alert_says and log_says not in ("", "-") and not same_program(alert_says, log_says)) or (
+        flagged.parent_pid and process.parent_pid and flagged.parent_pid != process.parent_pid
+    ):
+        yield (
+            f"The alert says that {_parent(alert_says, flagged.parent_pid)} started this process. "
+            f"The Sysmon log says {_parent(log_says, process.parent_pid)}."
+        )
+
+
+def _other_command_line(flagged: FlaggedProcess, process: ProcessStart) -> str | None:
+    line = flagged.command_line
+    if not line or process.command_line_cut:
+        return None
+    return None if same_arguments(line, process.command_line, process.image) else line
+
+
+def defender_shows(finding: Finding) -> str | None:
+    """The command line in the alert, if it is not the one in the Sysmon log."""
+    chain = finding.match.chain
+    return _other_command_line(finding.flagged, chain[0]) if chain else None
+
+
+def same_program(one: str, other: str) -> bool:
+    return ntpath.basename(one).lower() == ntpath.basename(other).lower()
+
+
+def _parent(image: str | None, pid: int | None) -> str:
+    name = "a program" if image in (None, "", "-") else quote(ntpath.basename(image or ""))
+    return f"{name} (process {pid})" if pid else name
 
 
 # No recorded action
@@ -341,12 +385,13 @@ def _holes(
     evidence: Evidence, source: Source, computer: str | None, start: datetime, end: datetime
 ) -> Iterator[str]:
     """Name everything that keeps ``source`` from showing the whole time."""
-    files = [file for file in evidence.files if file.source is source]
-    if not any(
-        period.start <= start and end <= period.end and same_computer(period.computer, computer)
-        for file in files
-        for period in file.periods
-    ):
+    periods = [
+        period for file in evidence.files if file.source is source for period in file.periods
+    ]
+    here = [period for period in periods if same_computer(period.computer, computer)]
+    if computer and periods and not here:
+        yield f"The {source.value} file has no records from {quote(computer)}."
+    elif not any(period.start <= start and end <= period.end for period in here):
         span = f"from {show_time(start)} to {show_time(end)}"
         when = show_time(start) if start == end else f"the whole time {span}"
         yield f"The {source.value} file does not cover {when}."

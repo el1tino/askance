@@ -182,8 +182,18 @@ def _read_action(name: str, attributes: dict[str, Any]) -> _Action | None:
         tool=attributes["tool_name"],
         decision=optional_text(attributes.get("decision")),
         source=optional_text(source),
-        command=optional_text(details.get("full_command")),
+        command=optional_text(details.get("full_command")) or _whole_command(attributes),
     )
+
+
+def _whole_command(attributes: dict[str, Any]) -> str | None:
+    """For the PowerShell tool the command is only in ``tool_input``. Claude Code cuts long
+    values there, but also says how long everything was. Half a command must not be used."""
+    given = optional_text(attributes.get("tool_input"))
+    size = attributes.get("tool_input_size_bytes")
+    if given is None or size is None or len(given.encode(errors="surrogatepass")) != int(size):
+        return None
+    return optional_text(json.loads(given).get("command"))
 
 
 def _interactive(query_source: Any) -> bool | None:

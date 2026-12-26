@@ -19,11 +19,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from askance.records import NEEDED, Evidence, Source, show_time
 from askance.text import LONGEST, pieces
-from askance.verdict import judge
+from askance.verdict import defender_shows, judge
 from askance.web import view
 
 _HERE = Path(__file__).parent
-_COOKIE = "askance_session"
 _LONGEST_LOGIN = 1000  # Bytes.
 _HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'self'; font-src 'self'; "
@@ -37,11 +36,19 @@ _HEADERS = {
 _Next = Callable[[Request], Awaitable[Response]]
 
 
+def _cookie(request: Request) -> str:
+    """Browsers send a cookie to every port, so two pages on one PC need two names."""
+    return f"askance_session_{request.url.port}"
+
+
 def create_app(
     evidence: Evidence, agent: str, password: str, stories: Mapping[str, str] | None = None
 ) -> FastAPI:
     """``stories`` says for each alert ID what really happened. Only the demo knows that."""
     judgements = [judge(alert, evidence, {agent}) for alert in evidence.alerts]
+    alert_gaps = [
+        gap for file in evidence.files if file.source is Source.ALERT for gap in file.gaps
+    ]
     sessions: set[str] = set()  # Forgotten when Askance stops.
     templates = _templates(evidence, stories or {})
 
@@ -57,7 +64,7 @@ def create_app(
     @app.get("/")
     async def alerts(request: Request) -> Response:
         listed = sorted(enumerate(judgements, 1), key=lambda item: view.urgency(item[1]))
-        return page(request, "alerts.html", listed=listed)
+        return page(request, "alerts.html", listed=listed, gaps=alert_gaps)
 
     @app.get("/alerts/{number:int}")
     async def alert(request: Request, number: int) -> Response:
@@ -78,14 +85,14 @@ def create_app(
         session = secrets.token_urlsafe(32)
         sessions.add(session)
         answer = RedirectResponse("/", 303)
-        answer.set_cookie(_COOKIE, session, httponly=True, samesite="strict")
+        answer.set_cookie(_cookie(request), session, httponly=True, samesite="strict")
         return answer
 
     @app.post("/logout")
     async def sign_out(request: Request) -> Response:
-        sessions.discard(request.cookies.get(_COOKIE, ""))
+        sessions.discard(request.cookies.get(_cookie(request), ""))
         answer = RedirectResponse("/login", 303)
-        answer.delete_cookie(_COOKIE, httponly=True, samesite="strict")
+        answer.delete_cookie(_cookie(request), httponly=True, samesite="strict")
         return answer
 
     @app.exception_handler(AnyHTTPException)
@@ -98,7 +105,7 @@ def create_app(
     async def need_login(request: Request, call_next: _Next) -> Response:
         path = request.url.path
         is_open = path == "/login" or path.startswith("/static/")
-        if is_open or request.cookies.get(_COOKIE) in sessions:
+        if is_open or request.cookies.get(_cookie(request)) in sessions:
             return await call_next(request)
         return RedirectResponse("/login", 303)
 
@@ -140,5 +147,6 @@ def _templates(evidence: Evidence, stories: Mapping[str, str]) -> Jinja2Template
         "sources": tuple(Source),
         "needed": NEEDED,
         "longest": LONGEST,
+        "defender_shows": defender_shows,
     }
     return Jinja2Templates(env=env)

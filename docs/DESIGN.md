@@ -116,12 +116,27 @@ needs review, because nobody approved that single start.
 1. Take the process ID, start time, command line and parent from the alert.
 2. Find that process in the Sysmon records, using process ID and start time together. If
    Windows used the same ID twice within a second, the program's name decides.
-3. Walk up the parents by Sysmon's process GUID, because Windows reuses process IDs.
-4. If the chain reaches Claude Code, take the agent's **direct child** in the chain.
-5. Match that child to a recorded action by time **and** command text.
-6. If nothing matches, check the known helpers: Claude Code's own helper processes,
+3. Compare what the alert says about it with the Sysmon record. See
+   [The alert against Sysmon](#the-alert-against-sysmon).
+4. Walk up the parents by Sysmon's process GUID, because Windows reuses process IDs.
+5. If the chain reaches Claude Code, take the agent's **direct child** in the chain.
+6. Match that child to a recorded action by time **and** command text.
+7. If nothing matches, check the known helpers: Claude Code's own helper processes,
    approved MCP servers and administrator hooks. A hook from a project folder is not
    a known helper.
+
+### The alert against Sysmon
+
+A program can fake its parent and its command line. Defender and Sysmon watch in different ways,
+so one of them may see what the other does not. If they disagree about the program, its parent or
+its command line, the verdict is never Explained, and the page shows both.
+
+- Only the text after the program's name is compared. Microsoft's own example shows that Defender
+  can leave out the folder there.
+- If the alert says nothing about one of these, nothing is compared. A file with fewer details is
+  not suspicious.
+
+Nobody here has tested which faked parents or command lines Defender really notices. **To test.**
 
 ### Time
 
@@ -163,9 +178,10 @@ anything with an approved command.
 
 This was tested on real Sysmon records: see [Matching test](MATCHING.md).
 
-Telemetry contains the full Bash command only when `OTEL_LOG_TOOL_DETAILS=1` is set. The
-documentation lists no such field for the PowerShell tool, so those actions may need hook
-records. **To test.**
+Telemetry contains commands only when `OTEL_LOG_TOOL_DETAILS=1` is set. For Bash there is a field
+with the full command. For the PowerShell tool there is only `tool_input`, which is cut after 512
+characters. Askance uses it if the recorded size shows that it is complete. Longer PowerShell
+commands need hook records. **To test.**
 
 ### Approval
 
@@ -301,8 +317,8 @@ made-up parts. Only a test with a real alert can show that.
   package runs something harmful, that is still Explained, unless it matches the sensitive
   list. The verdict says when nobody was asked about the flagged program itself.
 - The sensitive list knows usual names. A path written in an unusual way can get past it.
-- Askance cannot see code injected into an approved process, or a program that lies about its
-  parent.
+- Askance cannot see code injected into an approved process. It notices a program that lies about
+  its parent only if Defender and Sysmon name different ones.
 - One agent without telemetry, next to one with telemetry, looks like a possible hijack.
 - Secret removal knows common shapes and places only. Treat imported data as confidential.
 - It is built on made-up data and a stand-in agent. Until it has been tested with real
@@ -337,6 +353,11 @@ made-up parts. Only a test with a real alert can show that.
    If its command line differs each time, the list of exact command lines cannot hold it.
 9. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
    a program. Such an action has no process, which is not suspicious.
+10. Does a real alert also list the agent itself, or the programs that started it, as processes?
+    Today Askance judges every listed process, and for the agent itself it says Not explained.
+    Then the whole alert would be Not explained, even if a person approved the action.
+11. Do Defender and Sysmon agree about the parent and the command line of ordinary programs? If
+    not, harmless alerts would come out as Not explained. Defender may also cut long command lines.
 
 ## Later
 

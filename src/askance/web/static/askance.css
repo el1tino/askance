@@ -333,6 +333,10 @@ details .copied {
   font-variant-numeric: tabular-nums;
 }
 
+.day {
+  font-size: 0.85em;
+}
+
 .agent {
   grid-column: 1;
 }

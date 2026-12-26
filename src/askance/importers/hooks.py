@@ -9,7 +9,15 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from askance.importers.common import SHELL_TOOLS, UNREADABLE, Reading, lines, read_text, text
+from askance.importers.common import (
+    SHELL_TOOLS,
+    UNREADABLE,
+    ImportProblem,
+    Reading,
+    lines,
+    read_text,
+    text,
+)
 from askance.records import Gap
 
 
@@ -24,9 +32,14 @@ def read_hooks(path: Path) -> Reading[HookRecord]:
     tools: dict[str, str] = {}
     commands: dict[str, list[str]] = defaultdict(list)
     gaps = []
+    others = found = 0
     for number, line in lines(read_text(path)):
         try:
             record = json.loads(line)
+            if "hook_event_name" not in record:
+                others += 1
+                continue
+            found += 1
             if record.get("tool_name") not in SHELL_TOOLS or "tool_use_id" not in record:
                 continue
             if record["tool_name"] == "Monitor" and "command" not in record["tool_input"]:
@@ -38,6 +51,8 @@ def read_hooks(path: Path) -> Reading[HookRecord]:
             continue
         tools[action_id] = record["tool_name"]
         commands[action_id].append(command)
+    if others and not found:
+        raise ImportProblem(f"{path.name}: there are no Claude Code hook records in this file")
     return Reading(
         records=tuple(
             HookRecord(action_id, tool, tuple(dict.fromkeys(commands[action_id])))

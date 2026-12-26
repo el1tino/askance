@@ -34,6 +34,8 @@ _USUAL_SHELL = re.compile(
     re.IGNORECASE,
 )
 _QUOTE_IN_BASH = "'\"'\"'"
+# The program name is special: quotes only group, backslashes are ordinary.
+_PROGRAM = re.compile(r'(?:"[^"]*"?|[^ \t"])*')
 _POWERSHELL_SWITCHES = {"-noprofile", "-noninteractive", "-nologo"}
 
 
@@ -69,11 +71,27 @@ def is_usual_shell(image: str) -> bool:
     return _USUAL_SHELL.fullmatch(image) is not None
 
 
+def same_arguments(one: str, other: str, image: str) -> bool:
+    """Do two logs show the same command line for the program ``image``?
+
+    Its own name does not count, because Defender leaves out the folder there.
+    """
+    return _after_program(one, image) == _after_program(other, image)
+
+
+def _after_program(line: str, image: str) -> str:
+    line = line.strip(" \t")
+    for name in (image, f'"{image}"'):  # Its path can have spaces, and quotes may be missing.
+        if line.lower().startswith(name.lower()):
+            return _loose(line[len(name) :])
+    found = _PROGRAM.match(line)
+    return _loose(line[found.end() :] if found else line)
+
+
 def split_command_line(line: str) -> list[str]:
     """Split a command line into arguments by the rules Windows C programs use."""
     line = line.strip(" \t")
-    # The program name is special: quotes only group, backslashes are ordinary.
-    name = re.match(r'(?:"[^"]*"?|[^ \t"])*', line)
+    name = _PROGRAM.match(line)
     end = name.end() if name else 0
     arguments = [line[:end].replace('"', "")]
     current: list[str] = []

@@ -1,4 +1,7 @@
+import json
 import shutil
+import subprocess
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
@@ -226,3 +229,78 @@ def test_verdict_text_cannot_fake_a_verdict(
     found = [line for line in out.splitlines() if line.strip().startswith("Verdict")]
     assert found == ["Verdict: Agent action, needs review"]
     assert "\x1b" not in out
+
+
+def refused(capsys: pytest.CaptureFixture[str], *arguments: str) -> str:
+    with pytest.raises(SystemExit) as stopped:
+        main([*arguments])
+    assert stopped.value.code == 2
+    return capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "name", ["standin-agent", "STANDIN-AGENT.EXE", r"C:\Users\dev\standin-agent.exe"]
+)
+def test_the_agent_can_be_written_in_every_usual_way(
+    capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    main(["verdict", *FILES[:-1], name, "--protected", "alert", "telemetry", "sysmon"])
+    assert "Verdict: Explained" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["", " ", "C:\\"])
+def test_an_agent_without_a_name_is_refused(capsys: pytest.CaptureFixture[str], name: str) -> None:
+    assert "must be the name of a program" in refused(capsys, "verdict", *FILES[:-1], name)
+
+
+def test_protected_can_be_given_more_than_once(capsys: pytest.CaptureFixture[str]) -> None:
+    marks = ["--protected", "alert", "--protected", "telemetry", "sysmon"]
+    main(["verdict", *FILES, *marks])
+    out = capsys.readouterr().out
+    assert "changeable" not in out
+    assert "Verdict: Explained" in out
+
+
+def test_a_second_file_of_the_same_kind_is_not_silently_ignored(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    error = refused(capsys, "verdict", *FILES, "--telemetry", "more.jsonl")
+    assert "--telemetry: can be given only once" in error
+
+
+@pytest.mark.parametrize("port", ["abc", "-1", "65536"])
+def test_a_wrong_port_is_refused_in_plain_words(
+    capsys: pytest.CaptureFixture[str], port: str
+) -> None:
+    error = refused(capsys, "demo", f"--port={port}")
+    assert "must be a number from 0 to 65535" in error
+    assert "_port" not in error
+
+
+def test_a_reader_that_stops_early_causes_no_error() -> None:
+    command = [sys.executable, "-c", "from askance.cli import main; main()", "verdict", *FILES]
+    with subprocess.Popen(  # noqa: S603 (our own command)
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ) as running:
+        assert running.stdout and running.stderr
+        running.stdout.close()
+        assert running.stderr.read() == b""
+
+
+def test_verdict_shows_what_defender_says_if_it_differs(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    scene = Scene()
+    program = scene.agent().action("npm test", 900).program
+    scene.flag(program, processCommandLine="bash -c evil")
+    main(verdict(scene, tmp_path))
+    assert "  - Defender shows this command line: bash -c evil" in capsys.readouterr().out
+
+
+def test_a_list_of_alerts_that_goes_on_is_shown(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    page = json.loads((CAPTURE / "alerts.json").read_text("utf-8")) | {"@odata.nextLink": "x"}
+    (tmp_path / "a.json").write_text(json.dumps(page), "utf-8")
+    main(["inspect", "--alert", str(tmp_path / "a.json")])
+    assert "GAP: this is only a part of a longer list of alerts" in capsys.readouterr().out

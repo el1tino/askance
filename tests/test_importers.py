@@ -608,6 +608,26 @@ def test_the_monitor_tool_runs_commands_too(save: Save) -> None:
     assert read_hooks(save(hook(tool_name="Monitor", tool_input={"ws": "x"}))).gaps == ()
 
 
+def tool_input(command: str, *, size: int | None = None) -> dict[str, Any]:
+    given = json.dumps({"command": command, "description": "é"}, ensure_ascii=False)
+    size = len(given.encode()) if size is None else size
+    return {"tool_name": "PowerShell", "tool_input": given, "tool_input_size_bytes": size}
+
+
+def test_the_command_can_be_in_the_tool_input(save: Save) -> None:
+    done = decision(1, 5) | {"event.name": "tool_result", "tool_parameters": "{}"}
+    asked = decision(tool_name="PowerShell", tool_parameters="{}")
+
+    def command(**more: Any) -> str | None:
+        [action] = read_telemetry(save(telemetry_line(asked, done | more))).records
+        return action.command
+
+    assert command(**tool_input("Get-Date")) == "Get-Date"
+    assert command(**tool_input("Get-Date", size=5000)) is None  # It was cut.
+    assert command(**tool_input("Get-Date") | {"tool_input_size_bytes": None}) is None
+    assert command(tool_name="PowerShell") is None
+
+
 # Hook records
 
 
@@ -628,6 +648,13 @@ def test_hook_records_give_the_command_of_each_action(save: Save) -> None:
     [record] = reading.records
     assert (record.action_id, record.tool, record.commands) == ("a", "PowerShell", ("Get-Date",))
     assert [gap.reason for gap in reading.gaps] == ["line 4 cannot be read"]
+
+
+def test_a_file_without_any_hook_record_is_refused(save: Save) -> None:
+    with pytest.raises(ImportProblem, match="no Claude Code hook records"):
+        read_hooks(save(telemetry_line(any_event(0, 0))))
+    assert read_hooks(save("")).records == ()  # Somebody may have emptied it.
+    assert read_hooks(save(hook(tool_name="Read"))).records == ()
 
 
 @pytest.mark.parametrize(
@@ -725,6 +752,55 @@ def test_a_bad_alert_file_is_refused_with_a_reason(save: Save, text: str, messag
 def test_an_alert_with_a_value_of_the_wrong_type_is_refused(save: Save, content: object) -> None:
     with pytest.raises(ImportProblem):
         read_alerts(save(json.dumps(content)))
+
+
+def test_an_alert_without_evidence_is_kept(save: Save) -> None:
+    bare = {"id": "alert-2", "title": "No evidence here"}
+    empty = {"id": "alert-3", "title": "None", "evidence": None}
+    reading = read_alerts(save(json.dumps({"value": [alert(process_evidence()), bare, empty]})))
+    assert [found.alert_id for found in reading.records] == ["alert-1", "alert-2", "alert-3"]
+    assert reading.records[1].processes == ()
+    note = ("the file does not contain the evidence of this alert",)
+    assert [found.notes for found in reading.records] == [(), note, note]
+    assert reading.gaps == ()
+
+
+def test_what_is_not_an_alert_is_counted(save: Save) -> None:
+    listed = [alert(process_evidence()), {"displayName": "An incident"}, 5]
+    assert [gap.show() for gap in read_alerts(save(json.dumps(listed))).gaps] == [
+        "2 entries are not alerts and were left out"
+    ]
+    assert [gap.show() for gap in read_alerts(save(json.dumps(listed[:2]))).gaps] == [
+        "1 entry is not an alert and was left out"
+    ]
+
+
+def test_the_first_page_of_a_longer_list_is_noticed(save: Save) -> None:
+    page = {"@odata.nextLink": "https://graph.microsoft.com/x", "value": [alert()]}
+    [gap] = read_alerts(save(json.dumps(page))).gaps
+    assert gap.show() == "this is only a part of a longer list of alerts"
+
+
+@pytest.mark.parametrize(
+    "evidence", ["System.Collections.Hashtable", ["System.Collections.Hashtable"], ["@{x=1}"]]
+)
+def test_evidence_that_powershell_cut_off_is_explained(save: Save, evidence: object) -> None:
+    with pytest.raises(ImportProblem, match="ConvertTo-Json -Depth 20"):
+        read_alerts(save(json.dumps(alert(evidence=evidence))))
+
+
+def test_every_time_is_kept_in_utc(save: Save) -> None:
+    other = process_evidence(processCreationDateTime="2026-01-05T12:00:01+02:00")
+    [found] = read_alerts(save(json.dumps(alert(other)))).records
+    assert found.processes[0].started.isoformat() == "2026-01-05T10:00:01+00:00"
+
+
+@pytest.mark.parametrize("time", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-14:00"])
+def test_a_time_outside_the_calendar_is_refused(save: Save, time: str) -> None:
+    with pytest.raises(ImportProblem):
+        read_alerts(save(json.dumps(alert(process_evidence(processCreationDateTime=time)))))
+    with pytest.raises(ImportProblem):
+        read_sysmon(save(sysmon_file(sysmon_event()).replace(stamp(0), time)))
 
 
 # Everything together
