@@ -12,8 +12,9 @@ uv run askance inspect \
 This shows what was read, what is missing and which action each flagged process fits. It
 gives no verdict. Files that are not named after `--protected` count as changeable.
 
-`askance verdict` takes the same options and gives a [verdict](VERDICTS.md) on every alert. It
-can also take a list of known helpers, with `--helpers helpers.toml`:
+`askance verdict` takes the same options and gives a [verdict](VERDICTS.md) on every alert.
+`askance serve` shows the same verdicts on a [web page](DESIGN.md#web-page). Both can also take a
+list of known helpers, with `--helpers helpers.toml`:
 
 ```toml
 [[helper]]

@@ -222,10 +222,45 @@ How each file is read, and how gaps are found: [File import](IMPORT.md).
 
 A test fails if matching or verdict code imports an importer.
 
-**Web page:** an alert list, and one page per alert with the verdict, reasons, timeline,
-process chain, approval and evidence quality. All recorded text is treated as hostile.
-
 Everything is Python.
+
+## Web page
+
+`askance serve` shows an alert list and one page per alert, with the verdict, the reasons, a
+timeline, who approved it, the process chain and the evidence quality. `askance demo` does the same with
+made-up files. The page only shows what the verdict code decided.
+
+**Two accounts.** The main part of an alert page puts what the agent recorded next to what
+Windows recorded, in the order of time. A line joins both sides where the agent started a
+program. The line is missing if the agent recorded no such action.
+
+**Recorded text is hostile.** Whoever controls the developer's PC can choose what a command, a
+program name or an alert title says. So:
+
+- Every recorded text is escaped, and the browser is told to run no scripts at all. The pages
+  need none.
+- Copied text always has its own look: a blue-grey background and another font. Nothing that
+  Askance says itself looks like that.
+- Recorded names inside a sentence of Askance get quotes if they are unusual. Recorded commands
+  never stand inside a sentence.
+- Characters that nobody can see are shown as codes, such as `\u202e`.
+- A long text is cut, and the page says so and offers all of it.
+
+**Login and network.**
+
+- The page runs on `127.0.0.1` only, so no other computer can reach it. There is no option to
+  change that.
+- Every start makes a new random password of 80 bits and prints it. It is not saved.
+- The session ends with "Sign out" or when Askance stops.
+- Requests under another host name are refused. Otherwise a website could point its own name at
+  this PC and read the pages.
+- Nothing is loaded from the internet. The two fonts (Atkinson Hyperlegible, SIL Open Font
+  License) are part of Askance. They were made to keep similar letters apart, such as l, I and 1.
+
+**What this does not protect against.** Anyone who can run programs as the same user can read the
+exported files directly. Browsers also send the session cookie to other web servers on the same
+PC, whatever port they use. So do not open an unknown local website in the same browser while
+Askance runs.
 
 ## Test data
 

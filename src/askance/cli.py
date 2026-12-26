@@ -25,7 +25,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--version", action="version", version=f"askance {version('askance')}")
     commands = parser.add_subparsers(dest="command", required=True, title="commands")
-    demo_ = commands.add_parser("demo", help="show the web page with four made-up alerts")
+    show_demo = commands.add_parser("demo", help="show the web page with four made-up alerts")
     serve = commands.add_parser("serve", help="show the verdicts on a web page on this PC")
     verdict = commands.add_parser("verdict", help="give a verdict on every alert, with reasons")
     inspect = commands.add_parser(
@@ -37,7 +37,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         command.add_argument(
             "--helpers", type=Path, help="administrator's list of known helper programs, as TOML"
         )
-    for command in (demo_, serve):
+    for command in (show_demo, serve):
         command.add_argument(
             "--port", type=_port, default=8321, help="port on this PC (default: %(default)s)"
         )
