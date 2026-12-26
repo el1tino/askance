@@ -14,6 +14,12 @@ from askance.importers.telemetry import COMMANDS_DISAGREE, TelemetryReading, rea
 from askance.records import AgentAction, Alert, Evidence, ProcessStart, Source, SourceFile
 
 _SHORTENED = 1000
+# These say who started what, where and when. A planted command like "x --token claude"
+# must not turn claude.exe into a placeholder and hide the agent.
+_LEFT_ALONE = {
+    "action_id", "computer", "decided_by", "guid", "image", "name", "parent_guid",
+    "parent_image", "record_id", "tool",
+}  # fmt: skip
 HOOKS_ONLY = "only the hook records show this action"
 
 
@@ -93,7 +99,7 @@ def _with_hooks(telemetry: TelemetryReading, hooks: Iterable[HookRecord]) -> Ite
 
 
 def _without_secrets(evidence: Evidence, hooks: Iterable[HookRecord]) -> Evidence:
-    """Every text field is cleaned, so a new field cannot be forgotten."""
+    """Every other text field is cleaned, so a new field cannot be forgotten."""
     remover = SecretRemover()
     for name, text in _texts((evidence, tuple(hooks))):
         if name == "command_line":
@@ -116,7 +122,8 @@ def _texts(item: Any, name: str = "") -> Iterator[tuple[str, str]]:
             yield from _texts(part, name)
     elif is_dataclass(item):
         for field in fields(item):
-            yield from _texts(getattr(item, field.name), field.name)
+            if field.name not in _LEFT_ALONE:
+                yield from _texts(getattr(item, field.name), field.name)
 
 
 def _clean(item: Any, remover: SecretRemover) -> Any:
@@ -125,7 +132,11 @@ def _clean(item: Any, remover: SecretRemover) -> Any:
     if isinstance(item, tuple):
         return tuple(_clean(part, remover) for part in item)
     if is_dataclass(item) and not isinstance(item, type):
-        changes = {field.name: _clean(getattr(item, field.name), remover) for field in fields(item)}
+        changes = {
+            field.name: _clean(getattr(item, field.name), remover)
+            for field in fields(item)
+            if field.name not in _LEFT_ALONE
+        }
         return replace(item, **changes)
     return item
 

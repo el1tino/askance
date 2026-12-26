@@ -323,6 +323,43 @@ def test_the_same_event_delivered_twice_is_no_gap(save: Save) -> None:
     assert read_telemetry(save(f"{line}\n{line}")).gaps == ()
 
 
+def test_a_changed_copy_of_an_event_is_not_taken_for_a_second_delivery(save: Save) -> None:
+    changed = decision(tool_parameters=json.dumps({"full_command": "npm run other"}))
+    [action] = read_telemetry(save(telemetry_line(decision(), changed))).records
+    assert action.command is None
+    assert "command" in " ".join(action.notes)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"tool_use_id": {"a": "b"}},
+        {"tool_name": ["Bash"]},
+        {"decision": ["accept"]},
+        {"source": {}},
+        {"tool_parameters": 5.5},
+        {"tool_parameters": "[]"},
+        {"tool_parameters": "{oops"},
+        {"tool_parameters": '{"full_command": 5}'},
+        {"session.id": []},
+        {"event.name": {}},
+        {"event.sequence": float("inf")},
+    ],
+)
+def test_a_value_of_the_wrong_type_makes_the_line_unreadable(save: Save, changes: Any) -> None:
+    text = telemetry_line(any_event(0, 0)) + "\n" + telemetry_line(decision(1, 1, **changes))
+    reading = read_telemetry(save(text))
+    assert reading.records == ()
+    assert [gap.reason for gap in reading.gaps] == ["line 2 cannot be read"]
+
+
+def test_a_shell_event_without_an_action_id_makes_the_line_unreadable(save: Save) -> None:
+    event = decision(1, 1)
+    del event["tool_use_id"]
+    text = telemetry_line(any_event(0, 0)) + "\n" + telemetry_line(event)
+    assert [gap.reason for gap in read_telemetry(save(text)).gaps] == ["line 2 cannot be read"]
+
+
 def test_events_without_numbers_cannot_be_checked(save: Save) -> None:
     event = decision()
     del event["event.sequence"]
@@ -385,6 +422,16 @@ def test_hook_records_give_the_command_of_each_action(save: Save) -> None:
     assert [gap.reason for gap in reading.gaps] == ["line 4 cannot be read"]
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [{"tool_use_id": []}, {"tool_use_id": None}, {"tool_name": []}, {"tool_input": {"command": 1}}],
+)
+def test_a_hook_value_of_the_wrong_type_makes_the_line_unreadable(save: Save, changes: Any) -> None:
+    reading = read_hooks(save(hook(**changes)))
+    assert reading.records == ()
+    assert [gap.reason for gap in reading.gaps] == ["line 1 cannot be read"]
+
+
 # Alerts
 
 
@@ -442,6 +489,29 @@ def test_a_process_without_id_or_time_is_noted_not_guessed(save: Save) -> None:
 def test_a_bad_alert_file_is_refused_with_a_reason(save: Save, text: str, message: str) -> None:
     with pytest.raises(ImportProblem, match=message):
         read_alerts(save(text))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        5,
+        None,
+        alert(title=["x"]),
+        alert(id=5),
+        alert(severity={}),
+        alert(createdDateTime=5),
+        alert(evidence=5),
+        alert("text"),  # type: ignore[arg-type]
+        alert(process_evidence(processId=float("inf"))),
+        alert(process_evidence(processCommandLine=5)),
+        alert(process_evidence(imageFile="x")),
+        alert(process_evidence(imageFile={"fileName": 5})),
+        alert(process_evidence(mdeDeviceId=[])),
+    ],
+)
+def test_an_alert_with_a_value_of_the_wrong_type_is_refused(save: Save, content: object) -> None:
+    with pytest.raises(ImportProblem):
+        read_alerts(save(json.dumps(content)))
 
 
 # Everything together
@@ -558,3 +628,16 @@ def test_no_half_secret_is_left_where_a_long_command_is_shortened(
     assert "Fake" not in process.command_line
     assert len(process.command_line) < 1100
     assert process.command_line.endswith("...")
+
+
+def test_a_planted_secret_cannot_hide_the_agent_or_the_computer(
+    files: dict[Source, Path], save: Save
+) -> None:
+    planted = "x --token claude --password dev-pc --token cmd"
+    text = sysmon_file(sysmon_event(1, 0), sysmon_event(2, 1, CommandLine=planted))
+    files[Source.SYSMON] = save(text, "s")
+    process, other = read_evidence(files).processes
+    assert process.parent_image == r"C:\Users\dev\.local\bin\claude.exe"
+    assert process.image == r"C:\Windows\System32\cmd.exe"
+    assert process.computer == "DEV-PC"
+    assert "claude" not in other.command_line

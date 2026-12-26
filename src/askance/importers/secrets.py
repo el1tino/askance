@@ -1,8 +1,12 @@
 """Replace secrets with placeholders before anything is kept or shown.
 
 This works in two steps. First every text from every file is searched for secrets. Then
-each secret is replaced everywhere, in whatever quoting it appears. The same secret
-always gets the same placeholder, so commands from two files can still be compared.
+each secret is replaced everywhere. The same secret always gets the same placeholder, so
+commands from two files can still be compared.
+
+The same command is quoted differently in different files. A secret that contains quotes
+or backslashes is therefore split at them, and only the parts between are replaced. Those
+parts look the same in every quoting.
 
 It knows common shapes and common places. It cannot know every secret.
 """
@@ -51,6 +55,8 @@ _SHAPES = re.compile(
 _PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(.*?)(?:-----END|\Z)", re.DOTALL)
 _ENCODED = re.compile(r"(\s-e[a-z]*\s+)([A-Za-z0-9+/]{8,}=*)", re.IGNORECASE)
 
+_QUOTING = re.compile(r"[\"'\\]+")
+
 # Variables and file paths are evidence, not secrets.
 _NOT_A_SECRET = re.compile(
     r"\$|%\w+%|\[secret-|-|[a-z]:[\\/]|~|\.{1,2}[\\/]|\\\\"
@@ -62,21 +68,17 @@ _NOT_A_SECRET = re.compile(
 
 class SecretRemover:
     def __init__(self) -> None:
-        self._numbers: dict[str, int] = {}
         self._placeholders: dict[str, str] = {}
 
     @property
     def count(self) -> int:
         """How many different secrets were found."""
-        return len(self._numbers)
+        return len(self._placeholders)
 
     def learn(self, text: str) -> None:
         """Remember every secret in ``text``."""
         for value in _find(text):
-            if value not in self._numbers:
-                self._numbers[value] = number = len(self._numbers) + 1
-                for written in _quotings(value):
-                    self._placeholders.setdefault(written, f"[secret-{number}]")
+            self._placeholders.setdefault(value, f"[secret-{len(self._placeholders) + 1}]")
 
     def learn_command_line(self, line: str) -> None:
         """The same for a Windows command line, where quotes inside quotes are escaped."""
@@ -90,7 +92,7 @@ class SecretRemover:
         """Replace every remembered secret."""
         text = text.replace("[secret-", "[ secret-")  # Ours must stand out.
         text = _ENCODED.sub(self._clean_encoded, text)
-        present = tuple(written for written in self._placeholders if written in text)
+        present = tuple(secret for secret in self._placeholders if secret in text)
         if not present:
             return text
         return _any_of(present).sub(lambda found: self._placeholders[found[0]], text)
@@ -118,19 +120,13 @@ def _find(text: str) -> Iterator[str]:
     for place in _PLACES:
         for found in place.finditer(text):
             value = next(group for group in found.groups() if group).rstrip(",;}])")
-            if len(value) >= 3 and not _NOT_A_SECRET.match(value):
-                yield value
+            if not _NOT_A_SECRET.match(value):
+                yield from (part for part in _QUOTING.split(value) if len(part) >= 3)
     yield from _SHAPES.findall(text)
     for body in _PRIVATE_KEY.findall(text):
         yield from (line for line in body.split() if len(line) >= 16)
     for found in _ENCODED.finditer(text):
         yield from _find(_decode(found[2]) or "")
-
-
-def _quotings(value: str) -> set[str]:
-    """How ``value`` can look inside Bash quotes, Windows quotes, or both."""
-    in_bash = {value, value.replace("'", _QUOTE_IN_BASH)}
-    return in_bash | {re.sub(r'(\\*)"', r'\1\1\\"', text) for text in in_bash}
 
 
 def _decode(encoded: str) -> str | None:

@@ -5,6 +5,7 @@ of this repository has nothing to find.
 """
 
 import base64
+import random
 import string
 from subprocess import list2cmdline
 
@@ -120,6 +121,31 @@ def test_secrets_with_quotes_are_removed_in_every_quoting(secret: str) -> None:
     line = remover.clean(in_bash(command))
     assert "Fake" not in line
     assert compare(remover.clean(command), BASH, line) is Text.SAME
+
+
+def test_a_secret_with_a_quote_does_not_damage_other_commands() -> None:
+    # Found on a real Windows machine: "it'" was taken for a secret.
+    remover = SecretRemover()
+    remover.learn_command_line(in_bash(f'deploy --token "it\'s-{WORD}"'))
+    command = 'echo "it\'s fine"'
+    assert compare(remover.clean(command), BASH, remover.clean(in_bash(command))) is Text.SAME
+
+
+def test_removing_secrets_never_changes_whether_two_commands_are_the_same() -> None:
+    parts = [*"\"'\\ $=:;&|-/@\n", "it's", "--password ", "TOKEN=", "Bearer ", "curl -u a:", "x"]
+    parts += ["://a:b@", "pass", WORD, WORD[:6], fake(3), fake(9), "'\"'\"'", '\\"', "echo "]
+    chance = random.Random(1)  # noqa: S311 (the same commands every time)
+    commands = ["x" + "".join(chance.choices(parts, k=12)) for _ in range(3000)]
+    lines = [in_bash(command) for command in commands]
+    for first in range(0, len(commands), 30):
+        some = range(first, first + 30)
+        remover = SecretRemover()
+        for index in some:
+            remover.learn_command_line(lines[index])
+            remover.learn(commands[index])
+        for index in some:
+            command, line = remover.clean(commands[index]), remover.clean(lines[index])
+            assert compare(command, BASH, line) is Text.SAME, commands[index]
 
 
 def test_removed_from_encoded_powershell() -> None:

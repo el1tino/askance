@@ -12,6 +12,11 @@ from askance.records import Gap
 MAX_BYTES = 500_000_000
 SHELL_TOOLS = {"Bash", "PowerShell"}
 
+# What reading damaged or hostile content can raise.
+UNREADABLE = (
+    ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError,
+)  # fmt: skip
+
 
 class ImportProblem(ValueError):
     """A file cannot be used. The message is written for the person who gave it."""
@@ -53,6 +58,17 @@ def lines(text: str) -> Iterator[tuple[int, str]]:
     for number, line in enumerate(text.split("\n"), start=1):
         if line.strip():
             yield number, line
+
+
+def text(value: Any) -> str:
+    """JSON can hold any type where text is expected."""
+    if not isinstance(value, str):
+        raise TypeError(f"expected text, found {type(value).__name__}")
+    return value
+
+
+def optional_text(value: Any) -> str | None:
+    return None if value is None else text(value)
 
 
 def read_time(text: Any) -> datetime:

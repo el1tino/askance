@@ -15,14 +15,20 @@ from typing import Any
 
 from askance.importers.common import (
     SHELL_TOOLS,
+    UNREADABLE,
     ImportProblem,
     Reading,
     count,
     lines,
+    optional_text,
     read_text,
     read_time,
+    text,
 )
 from askance.records import AgentAction, Gap
+
+_DECISION = "tool_decision"
+_RESULT = "tool_result"
 
 COMMANDS_DISAGREE = "the records of this action show different commands"
 APPROVAL_DISAGREES = "the events of this action disagree about who approved it"
@@ -41,18 +47,27 @@ class _Event:
     number: int | None
     session: str | None
     computer: str | None
-    attributes: dict[str, Any]
+    action: "_Action | None"  # Only for the events of shell tools.
+
+
+@dataclass(frozen=True, slots=True)
+class _Action:
+    action_id: str
+    tool: str
+    decision: str | None
+    source: str | None
+    command: str | None
 
 
 def read_telemetry(path: Path) -> TelemetryReading:
-    events: dict[tuple[object, ...], _Event] = {}
+    events: dict[_Event, None] = {}  # An event that was delivered twice counts once.
     gaps = []
     broken: list[int] = []
     last_time: datetime | None = None
     for line_number, line in lines(read_text(path)):
         try:
             batch = list(_events(json.loads(line)))
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        except UNREADABLE:
             broken.append(line_number)
             continue
         if not batch:
@@ -60,14 +75,12 @@ def read_telemetry(path: Path) -> TelemetryReading:
         gaps += [Gap(last_time, batch[0].time, _unreadable(number)) for number in broken]
         broken = []
         last_time = max(event.time for event in batch)
-        for event in batch:  # An event that was delivered twice counts once.
-            key = (event.computer, event.session, event.number, event.name, event.time)
-            events[(*key, event.attributes.get("tool_use_id"))] = event
+        events |= dict.fromkeys(batch)
     gaps += [Gap(last_time, None, _unreadable(number)) for number in broken]
     if not events:
         raise ImportProblem(f"{path.name}: there are no Claude Code events in this file")
 
-    ordered = sorted(events.values(), key=lambda event: (event.time, event.number or 0))
+    ordered = sorted(events, key=lambda event: (event.time, event.number or 0))
     actions, rejected = _actions(ordered)
     return TelemetryReading(
         records=tuple(actions),
@@ -90,14 +103,15 @@ def _events(batch: dict[str, Any]) -> Iterator[_Event]:
                 attributes = _attributes(record)
                 if "event.name" not in attributes:
                     continue  # Another program's log.
+                name = text(attributes["event.name"])
                 number = attributes.get("event.sequence")
                 yield _Event(
-                    name=attributes["event.name"],
+                    name=name,
                     time=read_time(attributes["event.timestamp"]),
                     number=None if number is None else int(number),
-                    session=attributes.get("session.id"),
-                    computer=about.get("host.name"),
-                    attributes=attributes,
+                    session=optional_text(attributes.get("session.id")),
+                    computer=optional_text(about.get("host.name")),
+                    action=_read_action(name, attributes),
                 )
 
 
@@ -109,33 +123,48 @@ def _attributes(holder: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _read_action(name: str, attributes: dict[str, Any]) -> _Action | None:
+    if name not in (_DECISION, _RESULT) or attributes.get("tool_name") not in SHELL_TOOLS:
+        return None
+    details = json.loads(optional_text(attributes.get("tool_parameters")) or "{}")
+    source = attributes.get("source" if name == _DECISION else "decision_source")
+    return _Action(
+        action_id=text(attributes["tool_use_id"]),
+        tool=attributes["tool_name"],
+        decision=optional_text(attributes.get("decision")),
+        source=optional_text(source),
+        command=optional_text(details.get("full_command")),
+    )
+
+
 def _actions(events: list[_Event]) -> tuple[list[AgentAction], set[str]]:
-    decisions: dict[str, list[_Event]] = defaultdict(list)
-    results: dict[str, list[_Event]] = defaultdict(list)
+    seen: dict[str, list[tuple[_Event, _Action]]] = defaultdict(list)
     for event in events:
-        if event.attributes.get("tool_name") in SHELL_TOOLS:
-            if event.name == "tool_decision":
-                decisions[event.attributes["tool_use_id"]].append(event)
-            elif event.name == "tool_result":
-                results[event.attributes["tool_use_id"]].append(event)
+        if event.action is not None:
+            seen[event.action.action_id].append((event, event.action))
 
     actions, rejected = [], set()
-    for action_id in dict.fromkeys([*decisions, *results]):
-        decided, finished = decisions[action_id], results[action_id]
-        answers = {event.attributes.get("decision") for event in decided}
+    for action_id, found in seen.items():
+        finished = any(event.name == _RESULT for event, _ in found)
+        answers = {action.decision for event, action in found if event.name == _DECISION}
         if answers == {"reject"} and not finished:
             rejected.add(action_id)
         else:
-            actions.append(_action(action_id, decided, finished, answers))
+            actions.append(_join(found, answers))
     return actions, rejected
 
 
-def _action(
-    action_id: str, decided: list[_Event], finished: list[_Event], answers: set[Any]
-) -> AgentAction:
+def _join(found: list[tuple[_Event, _Action]], answers: set[str | None]) -> AgentAction:
+    """Make one action from its decision and its result."""
+    decided = [event.time for event, _ in found if event.name == _DECISION]
+    finished = [event.time for event, _ in found if event.name == _RESULT]
+    # A decision must name its source. A result may leave it out.
+    sources = {
+        action.source
+        for event, action in found
+        if event.name == _DECISION or action.source is not None
+    }
     notes = []
-    sources = {event.attributes.get("source") for event in decided}
-    sources |= {event.attributes.get("decision_source") for event in finished} - {None}
     approved_by = None
     if not decided:
         notes.append(NO_DECISION)
@@ -144,25 +173,20 @@ def _action(
     else:
         [approved_by] = sources
 
-    commands = {_command(event) for event in (*decided, *finished)} - {None}
+    commands = {action.command for _, action in found} - {None}
     if len(commands) > 1:
         notes.append(COMMANDS_DISAGREE)
-    some = (*decided, *finished)[0]
+    event, action = found[0]
     return AgentAction(
-        action_id=action_id,
-        tool=some.attributes["tool_name"],
+        action_id=action.action_id,
+        tool=action.tool,
         command=commands.pop() if len(commands) == 1 else None,
-        opened=min((event.time for event in decided), default=None),
-        closed=max((event.time for event in finished), default=None),
+        opened=min(decided, default=None),
+        closed=max(finished, default=None),
         decided_by=approved_by,
-        computer=some.computer,
+        computer=event.computer,
         notes=tuple(notes),
     )
-
-
-def _command(event: _Event) -> str | None:
-    command = json.loads(event.attributes.get("tool_parameters") or "{}").get("full_command")
-    return command if isinstance(command, str) else None
 
 
 def _missing_numbers(events: list[_Event]) -> list[Gap]:

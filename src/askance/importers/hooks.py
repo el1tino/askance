@@ -9,7 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from askance.importers.common import SHELL_TOOLS, Reading, lines, read_text
+from askance.importers.common import SHELL_TOOLS, UNREADABLE, Reading, lines, read_text, text
 from askance.records import Gap
 
 
@@ -29,14 +29,13 @@ def read_hooks(path: Path) -> Reading[HookRecord]:
             record = json.loads(line)
             if record.get("tool_name") not in SHELL_TOOLS or "tool_use_id" not in record:
                 continue
-            command = record["tool_input"]["command"]
-            if not isinstance(command, str):
-                raise TypeError("the command is not text")
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            action_id = text(record["tool_use_id"])
+            command = text(record["tool_input"]["command"])
+        except UNREADABLE:
             gaps.append(Gap(None, None, f"line {number} cannot be read"))
             continue
-        tools[record["tool_use_id"]] = record["tool_name"]
-        commands[record["tool_use_id"]].append(command)
+        tools[action_id] = record["tool_name"]
+        commands[action_id].append(command)
     return Reading(
         records=tuple(
             HookRecord(action_id, tool, tuple(dict.fromkeys(commands[action_id])))
