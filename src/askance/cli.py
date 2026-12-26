@@ -4,7 +4,6 @@ import argparse
 import io
 import ntpath
 import sys
-import unicodedata
 from collections.abc import Iterator, Sequence
 from importlib.metadata import version
 from pathlib import Path
@@ -14,9 +13,8 @@ from askance.importers.common import count
 from askance.importers.helpers import read_helpers
 from askance.matching import Link, Match, match
 from askance.records import NEEDED, Evidence, Source, SourceFile, show_time
+from askance.text import safe
 from askance.verdict import Finding, judge
-
-_LONGEST = 500  # Characters of a recorded text that are shown.
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -82,9 +80,9 @@ def _add_files(command: argparse.ArgumentParser, *, alert_needed: bool) -> None:
 def _verdicts(evidence: Evidence, agent: str) -> Iterator[str]:
     for alert in evidence.alerts:
         judgement = judge(alert, evidence, {agent})
-        yield f"Alert {_safe(alert.alert_id)}: {_safe(alert.title)}"
+        yield f"Alert {safe(alert.alert_id)}: {safe(alert.title)}"
         yield f"Verdict: {judgement.verdict.value}"
-        yield from (f"  - {_safe(reason)}" for reason in judgement.reasons)
+        yield from (f"  - {safe(reason)}" for reason in judgement.reasons)
         for finding in judgement.findings:
             yield from _finding(finding, alone=len(judgement.findings) == 1)
         yield ""
@@ -96,29 +94,29 @@ def _verdicts(evidence: Evidence, agent: str) -> Iterator[str]:
 def _finding(finding: Finding, *, alone: bool) -> Iterator[str]:
     result = "" if alone else f": {finding.verdict.value}"
     yield f"\n  Process {finding.flagged.pid}, started {show_time(finding.flagged.started)}{result}"
-    yield from (f"  - {_safe(reason)}" for reason in finding.reasons)
+    yield from (f"  - {safe(reason)}" for reason in finding.reasons)
     if finding.missing:
         yield "  Missing"
-        yield from (f"  - {_safe(item)}" for item in finding.missing)
+        yield from (f"  - {safe(item)}" for item in finding.missing)
     if finding.match.chain:
         yield "  Evidence"
     for process in finding.match.chain:
         about = f"Sysmon record {process.record_id}, {show_time(process.started)}"
         name = ntpath.basename(process.image)
-        yield f"  - {_safe(f'{about}, {name}: {process.command_line}')}"
+        yield f"  - {safe(f'{about}, {name}: {process.command_line}')}"
     for action in finding.match.candidates:
-        yield f"  - {_safe(f'Action {action.action_id}, {action.tool}: {action.command}')}"
+        yield f"  - {safe(f'Action {action.action_id}, {action.tool}: {action.command}')}"
         opened = show_time(action.opened) if action.opened else "no record"
         closed = show_time(action.closed) if action.closed else "no record"
-        yield _safe(f"    allowed {opened} by {action.decided_by}, finished {closed}")
+        yield safe(f"    allowed {opened} by {action.decided_by}, finished {closed}")
 
 
 def _report(evidence: Evidence, agent: str) -> Iterator[str]:
     yield from _files(evidence)
 
     for alert in evidence.alerts:
-        yield f"\nAlert {_safe(alert.alert_id)}: {_safe(alert.title)}"
-        yield from (f"  Note: {_safe(note)}" for note in alert.notes)
+        yield f"\nAlert {safe(alert.alert_id)}: {safe(alert.title)}"
+        yield from (f"  Note: {safe(note)}" for note in alert.notes)
         for flagged in alert.processes:
             yield f"  Flagged process {flagged.pid}, started {show_time(flagged.started)}"
             found = match(flagged, evidence.processes, evidence.actions, {agent})
@@ -156,25 +154,10 @@ def _link(found: Match) -> Iterator[str]:
     if found.chain:
         programs = [ntpath.basename(process.image) for process in found.chain]
         top = ntpath.basename(found.trail_ends_at or "?")
-        yield f"  Started by: {_safe(' < '.join([*programs, top]))}"
+        yield f"  Started by: {safe(' < '.join([*programs, top]))}"
     if not found.candidates:
         yield f"  Link: {found.link.value}"
     for action in found.candidates:
-        command = _safe(action.command) if action.command is not None else "command not known"
-        yield f"  Link: {found.link.value}: {_safe(action.action_id)}: {command}"
-        yield from (f"  Note: {_safe(note)}" for note in action.notes)
-
-
-def _safe(text: str | None) -> str:
-    """Recorded text is hostile: it must not move the cursor or fake a line of output."""
-    text = "?" if text is None else text
-    if len(text) > _LONGEST:
-        text = f"{text[:_LONGEST]} ({len(text) - _LONGEST} more characters)"
-    return "".join(
-        character
-        if unicodedata.category(character) not in {"Cc", "Cf", "Zl", "Zp", "Cs"}
-        else f"\\x{ord(character):02x}"
-        if ord(character) < 256
-        else f"\\u{ord(character):04x}"
-        for character in text
-    )
+        command = safe(action.command) if action.command is not None else "command not known"
+        yield f"  Link: {found.link.value}: {safe(action.action_id)}: {command}"
+        yield from (f"  Note: {safe(note)}" for note in action.notes)

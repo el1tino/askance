@@ -25,6 +25,7 @@ from askance.records import (
     Source,
     show_time,
 )
+from askance.text import quote
 
 
 class Verdict(Enum):
@@ -96,10 +97,12 @@ def _judge_process(
             return finding(Verdict.NOT_EXPLAINED, ["Nothing shows what started this process."])
         return finding(Verdict.NOT_EXPLAINED, *_not_recorded(flagged, evidence))
 
-    seen = _program(found.chain[0])
+    seen = ntpath.basename(found.chain[0].image)
     if flagged.image and ntpath.basename(flagged.image).lower() != seen.lower():
-        named = ntpath.basename(flagged.image)
-        reason = f"The alert names {named}, but the Sysmon log shows {seen} for this process."
+        named = quote(ntpath.basename(flagged.image))
+        reason = (
+            f"The alert names {named}, but the Sysmon log shows {quote(seen)} for this process."
+        )
         return finding(Verdict.NOT_EXPLAINED, [reason])
 
     if child is None:
@@ -158,9 +161,10 @@ def _no_agent(
     found: Match, evidence: Evidence, agent_names: Collection[str]
 ) -> tuple[list[str], list[str]]:
     first, last = found.chain[0], found.chain[-1]
-    if _program(first).lower() in agent_names:
+    if ntpath.basename(first.image).lower() in agent_names:
         return ["The flagged program is the agent itself, not something the agent did."], []
-    top = ntpath.basename(found.trail_ends_at or "") or "an unknown program"
+    top = ntpath.basename(found.trail_ends_at or "")
+    top = quote(top) if top else "an unknown program"
     missing = [f"The Sysmon log does not show what started {top}."]
     # Its record may be in a gap. Nobody knows when it started, only that it was earlier.
     missing += (
@@ -177,7 +181,7 @@ def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[s
     started = f"The agent started {_program(child)} at {show_time(child.started)}"
     if child.helper is not None:
         reasons = [
-            f"{started}. This is the known helper {child.helper!r}.",
+            f"{started}. This is the known helper {quote(child.helper)}.",
             "No recorded action belongs to it, so nobody was asked about it.",
             *_sensitive_programs(child, evidence, ()),
         ]
@@ -202,9 +206,9 @@ def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[s
             and run.started - CLOCK_STEP <= at
             and (run.ended is None or at <= ended + CLOCK_STEP)
         ):
-            where = _list(run.set_in) or "an unknown place"
+            where = _list(map(quote, run.set_in)) or "an unknown place"
             reasons.append(
-                f"The agent was running {run.event} hooks then. They are set in: {where}."
+                f"The agent was running {quote(run.event)} hooks then. They are set in: {where}."
             )
     reasons.append(
         "This can also be a command a person typed with ! inside the agent, or a helper "
@@ -223,7 +227,7 @@ def _what_happened(found: Match, child: ProcessStart) -> Iterator[str]:
     if found.link is Link.CONFIRMED:
         [action] = found.candidates
         who = "a person approved" if clicked else "the agent ran"
-        yield f"The telemetry says {who} this command: {action.command}"
+        yield f"The telemetry says {who} action {quote(action.action_id)}."
         yield f"It started {started}."
     else:
         yield f"The agent started {started}."
@@ -239,9 +243,9 @@ def _check_evidence(
     times = [child.started, found.chain[0].started]
     for action in found.candidates:
         times += (time for time in (action.opened, action.closed) if time is not None)
-        case.missing += (f"Action {action.action_id}: {note}." for note in action.notes)
+        case.missing += (f"Action {quote(action.action_id)}: {note}." for note in action.notes)
         if action.approval is None and not action.notes:
-            case.missing.append(f"Action {action.action_id}: no record of who allowed it.")
+            case.missing.append(f"Action {quote(action.action_id)}: no record of who allowed it.")
     for source in (Source.TELEMETRY, Source.SYSMON):
         case.missing += _holes(evidence, source, child.computer, min(times), max(times))
 
@@ -266,13 +270,13 @@ def _check_action(case: _Case, found: Match, child: ProcessStart, evidence: Evid
     elif found.link is Link.UNCONFIRMED:
         case.doubts.append(_why_unconfirmed(found.candidates[0], child))
     if not is_usual_shell(child.image):
-        case.doubts.append(f"This shell is not in one of the usual folders: {child.image}")
+        case.doubts.append(f"This shell is not in one of the usual folders: {quote(child.image)}")
 
     known: tuple[str, ...] = ()
     for action in found.candidates:
-        name = f"Action {action.action_id}"
+        name = f"Action {quote(action.action_id)}"
         if action.approval in (Approval.AUTOMATIC, Approval.UNCLEAR):
-            source = f" ({action.decided_by})" if action.decided_by else ""
+            source = f" ({quote(action.decided_by)})" if action.decided_by else ""
             case.doubts.append(f"{name}: {action.approval.value}{source}.")
         if action.closed is None:
             case.doubts.append(
@@ -285,7 +289,7 @@ def _check_action(case: _Case, found: Match, child: ProcessStart, evidence: Evid
 
 
 def _why_unconfirmed(action: AgentAction, child: ProcessStart) -> str:
-    start = f"Action {action.action_id} fits by time, but"
+    start = f"Action {quote(action.action_id)} fits by time, but"
     if action.command is None:
         return f"{start} the records do not show its command."
     if child.command_line_cut:
@@ -294,8 +298,7 @@ def _why_unconfirmed(action: AgentAction, child: ProcessStart) -> str:
         return f"{start} without a decision nobody can say when it was allowed to start."
     return (
         f"{start} the command line of {_program(child)} contains the command and also other text. "
-        "That can be a new kind of wrapper, or a command that somebody added. "
-        f"Recorded: {action.command} Started: {child.command_line}"
+        "That can be a new kind of wrapper, or a command that somebody added."
     )
 
 
@@ -365,4 +368,4 @@ def _list(items: Iterable[str]) -> str:
 
 
 def _program(process: ProcessStart) -> str:
-    return ntpath.basename(process.image)
+    return quote(ntpath.basename(process.image))

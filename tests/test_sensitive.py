@@ -86,6 +86,9 @@ def test_quotes_inside_a_word_do_not_hide_it(text: str) -> None:
     [
         "npm test \u202e&& node x.js",
         "npm test \u200b",
+        "npm test \u3164",
+        "npm\u00a0test",
+        "npm test \u2800",
         "npm test \x1b[8m&& node x.js",
         "npm test" + " " * 80 + "&& node x.js",
         "npm test" + "\n" * 12 + "node x.js",

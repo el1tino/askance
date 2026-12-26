@@ -128,7 +128,7 @@ def test_verdict_shows_the_verdict_first_then_reasons_and_evidence(
     main(verdict(scene, tmp_path))
     out = capsys.readouterr().out
     assert out.splitlines()[1] == "Verdict: Explained"
-    assert "The telemetry says a person approved this command: npm test" in out
+    assert "The telemetry says a person approved action toolu_1_01." in out
     assert "node.exe: node jest" in out
     assert "Sysmon record" in out
     assert "Action toolu_1_01, Bash: npm test" in out

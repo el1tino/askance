@@ -9,8 +9,9 @@ The import runs this before secrets are removed, because a placeholder could hid
 import base64
 import binascii
 import re
-import unicodedata
 from collections.abc import Iterable
+
+from askance.text import is_hidden
 
 CREDENTIALS = "credential store"
 BROWSER = "saved browser data"
@@ -138,7 +139,7 @@ def find(text: str) -> tuple[str, ...]:
         for kind, places in _LIST.items()
         if any(_mentions(text, place) for place in places for text in texts)
     }
-    if any(unicodedata.category(char) in {"Cc", "Cf"} and char not in "\t\r\n" for char in text):
+    if any(is_hidden(character) and character not in "\t\r\n" for character in text):
         found.add(UNREADABLE)
     return _in_order(found)
 
