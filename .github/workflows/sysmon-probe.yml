@@ -1,0 +1,39 @@
+name: Sysmon probe
+
+on:
+  push:
+    paths: [lab/probe/**]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        sysmon: [built-in, download]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.sysmon == 'built-in'
+        shell: pwsh
+        run: |
+          Enable-WindowsOptionalFeature -Online -FeatureName Sysmon -NoRestart | Out-Null
+          sysmon -accepteula -i lab\sysmon.xml
+      - if: matrix.sysmon == 'download'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP sysmon; mkdir $dir | Out-Null
+          Invoke-WebRequest https://download.sysinternals.com/files/Sysmon.zip -OutFile "$dir\Sysmon.zip"
+          Expand-Archive "$dir\Sysmon.zip" $dir
+          $sig = Get-AuthenticodeSignature "$dir\Sysmon64.exe"
+          "$($sig.Status) $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'not signed by Microsoft' }
+          & "$dir\Sysmon64.exe" -accepteula -i lab\sysmon.xml
+      - run: python lab/probe/probe.py
+        env:
+          PYTHONIOENCODING: utf-8
