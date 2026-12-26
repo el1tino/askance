@@ -1,0 +1,59 @@
+name: Matching on real Sysmon logs
+
+# Runs a labelled stand-in agent on a throwaway Windows machine and checks the matching
+# against real Sysmon records. Uses no logins, keys or secrets.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/sysmon-matching.yml
+      - lab/**
+      - src/askance/commands.py
+      - src/askance/matching.py
+      - src/askance/importers/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sysmon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matching:
+    name: Ten runs and four controls (machine ${{ matrix.machine }})
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          require-checksums: true
+      - run: uv sync --locked
+      - name: Switch on Windows' built-in Sysmon
+        shell: pwsh
+        run: |
+          Enable-WindowsOptionalFeature -Online -FeatureName Sysmon -NoRestart -ErrorAction Stop | Out-Null
+          sysmon -accepteula -i lab\sysmon.xml
+          if ($LASTEXITCODE -ne 0) { throw "sysmon exit code $LASTEXITCODE" }
+      - name: Run the stand-in agent
+        shell: pwsh
+        run: uv run --no-sync python lab/matching/capture.py "$env:RUNNER_TEMP\work" "$env:RUNNER_TEMP\capture"
+      # Only the cleaned capture is printed. The full log never leaves the machine.
+      - name: Print the cleaned capture (zip, base64)
+        if: matrix.machine == 1
+        shell: pwsh
+        run: |
+          Compress-Archive "$env:RUNNER_TEMP\capture\*" "$env:RUNNER_TEMP\capture.zip"
+          "CAPTURE " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\capture.zip"))
+      - name: Check the matching
+        shell: pwsh
+        run: uv run --no-sync python lab/matching/check.py "$env:RUNNER_TEMP\capture"
