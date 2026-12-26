@@ -1,87 +1,259 @@
-[
-  {
-    "label": "toolu_standin_01",
-    "processId": 3224,
-    "processCreationDateTime": "2026-12-26T05:17:46.885929+00:00"
-  },
-  {
-    "label": "toolu_standin_02",
-    "processId": 4200,
-    "processCreationDateTime": "2026-12-26T05:17:47.9768695Z"
-  },
-  {
-    "label": "toolu_standin_03",
-    "processId": 6148,
-    "processCreationDateTime": "2026-12-26T05:17:52.052420+00:00"
-  },
-  {
-    "label": "toolu_standin_04",
-    "processId": 8160,
-    "processCreationDateTime": "2026-12-26T05:17:56.323637+00:00"
-  },
-  {
-    "label": "toolu_standin_05",
-    "processId": 5668,
-    "processCreationDateTime": "2026-12-26T05:17:53.259520+00:00"
-  },
-  {
-    "label": "toolu_standin_06",
-    "processId": 5524,
-    "processCreationDateTime": "2026-12-26T05:17:53.367109+00:00"
-  },
-  {
-    "label": "toolu_standin_07",
-    "processId": 6268,
-    "processCreationDateTime": "2026-12-26T05:17:54.472736+00:00"
-  },
-  {
-    "label": "toolu_standin_08",
-    "processId": 2528,
-    "processCreationDateTime": "2026-12-26T05:17:55.573196+00:00"
-  },
-  {
-    "label": "toolu_standin_10",
-    "processId": 5928,
-    "processCreationDateTime": "2026-12-26T05:17:56.126872+00:00"
-  },
-  {
-    "label": "toolu_standin_11",
-    "processId": 7656,
-    "processCreationDateTime": "2026-12-26T05:17:57.215343+00:00"
-  },
-  {
-    "label": "toolu_standin_12",
-    "processId": 4088,
-    "processCreationDateTime": "2026-12-26T05:17:58.309241+00:00"
-  },
-  {
-    "label": "toolu_standin_13",
-    "processId": 6484,
-    "processCreationDateTime": "2026-12-26T05:17:58.805450+00:00"
-  },
-  {
-    "label": "planted-hook",
-    "processId": 4624,
-    "processCreationDateTime": "2026-12-26T05:18:02.919120+00:00"
-  },
-  {
-    "label": "planted-copy",
-    "processId": 1844,
-    "processCreationDateTime": "2026-12-26T05:18:05.983783+00:00"
-  },
-  {
-    "label": "person",
-    "processId": 2668,
-    "processCreationDateTime": "2026-12-26T05:18:10.137030+00:00"
-  },
-  {
-    "label": "toolu_standin_17",
-    "processId": 1484,
-    "processCreationDateTime": "2026-12-26T05:18:15.244343+00:00"
-  },
-  {
-    "label": "toolu_standin_18",
-    "processId": 4360,
-    "processCreationDateTime": "2026-12-26T05:18:15.247824+00:00"
-  }
-]
+{
+  "value": [
+    {
+      "id": "toolu_standin_01",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 8908,
+          "processCreationDateTime": "2026-12-26T05:41:43.612241+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_02",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 1132,
+          "processCreationDateTime": "2026-12-26T05:41:44.7247995Z"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_03",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 6148,
+          "processCreationDateTime": "2026-12-26T05:41:49.760848+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_04",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 8560,
+          "processCreationDateTime": "2026-12-26T05:41:53.989173+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_05",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 6292,
+          "processCreationDateTime": "2026-12-26T05:41:50.961179+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_06",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 3944,
+          "processCreationDateTime": "2026-12-26T05:41:51.167132+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_07",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 8384,
+          "processCreationDateTime": "2026-12-26T05:41:52.305969+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_08",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 9196,
+          "processCreationDateTime": "2026-12-26T05:41:53.457928+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_10",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 3412,
+          "processCreationDateTime": "2026-12-26T05:41:54.100805+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_11",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 6516,
+          "processCreationDateTime": "2026-12-26T05:41:55.224621+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_12",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 7248,
+          "processCreationDateTime": "2026-12-26T05:41:56.347786+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_13",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 7908,
+          "processCreationDateTime": "2026-12-26T05:41:56.853536+00:00"
+        }
+      ]
+    },
+    {
+      "id": "planted-hook",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 7096,
+          "processCreationDateTime": "2026-12-26T05:42:01.861822+00:00"
+        }
+      ]
+    },
+    {
+      "id": "planted-copy",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 2200,
+          "processCreationDateTime": "2026-12-26T05:42:05.461019+00:00"
+        }
+      ]
+    },
+    {
+      "id": "person",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 1716,
+          "processCreationDateTime": "2026-12-26T05:42:09.746047+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_17",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 5808,
+          "processCreationDateTime": "2026-12-26T05:42:14.801027+00:00"
+        }
+      ]
+    },
+    {
+      "id": "toolu_standin_18",
+      "title": "Made-up alert",
+      "evidence": [
+        {
+          "@odata.type": "#microsoft.graph.security.deviceEvidence",
+          "deviceDnsName": "dev-pc.example.com"
+        },
+        {
+          "@odata.type": "#microsoft.graph.security.processEvidence",
+          "processId": 3196,
+          "processCreationDateTime": "2026-12-26T05:42:14.801028+00:00"
+        }
+      ]
+    }
+  ]
+}

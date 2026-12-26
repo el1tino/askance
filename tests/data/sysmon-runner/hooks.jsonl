@@ -1,0 +1,18 @@
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py"}, "tool_use_id": "toolu_standin_01"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "PowerShell", "tool_input": {"command": "$p = Get-Process -Id $PID; @{label=$env:ASKANCE_LABEL; pid=$PID; started=$p.StartTime.ToUniversalTime().ToString('o')} | ConvertTo-Json | Set-Content \"$env:ASKANCE_OUT\\$env:ASKANCE_LABEL.json\""}, "tool_use_id": "toolu_standin_02"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "powershell -NoProfile -Command \"cmd /c python lab/matching/leaf.py\""}, "tool_use_id": "toolu_standin_03"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "sleep 3; python lab/matching/leaf.py"}, "tool_use_id": "toolu_standin_04"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py first"}, "tool_use_id": "toolu_standin_05"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "PowerShell", "tool_input": {"command": "python lab/matching/leaf.py second"}, "tool_use_id": "toolu_standin_06"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py"}, "tool_use_id": "toolu_standin_07"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "cmd //c start //b python lab/matching/leaf.py"}, "tool_use_id": "toolu_standin_08"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py asked twice"}, "tool_use_id": "toolu_standin_09"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py asked twice"}, "tool_use_id": "toolu_standin_10"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "NAME='dev \"one\"'\necho \"C:\\temp\\ $NAME, 100% & <done> | é\" > /dev/null\npython lab/matching/leaf.py \"it's $NAME\""}, "tool_use_id": "toolu_standin_11"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py && sleep 3"}, "tool_use_id": "toolu_standin_12"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py short"}, "tool_use_id": "toolu_standin_13"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "sleep 3"}, "tool_use_id": "toolu_standin_14"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "sleep 3"}, "tool_use_id": "toolu_standin_15"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py && sleep 4"}, "tool_use_id": "toolu_standin_16"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py twin"}, "tool_use_id": "toolu_standin_17"}
+{"session_id": "standin-session", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "python lab/matching/leaf.py twin"}, "tool_use_id": "toolu_standin_18"}

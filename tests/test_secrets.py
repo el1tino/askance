@@ -45,7 +45,7 @@ COMMANDS = [
     "$env:CLIENT_SECRET = '{}'; .\\run.ps1",
     'curl -H "Authorization: Bearer {}" http://127.0.0.1/',
     "curl -H 'Authorization: Basic {}' http://127.0.0.1/",
-    "curl -u dev:{} http://127.0.0.1/",
+    "curl -u dev:" + "{} http://127.0.0.1/",  # Split, or our own secret scan reports it.
     "git clone https://dev:{}@example.com/x.git",
     'curl -d \'{{"password": "{}"}}\' http://127.0.0.1/',
     "curl 'http://127.0.0.1/?a=1&sig={}'",

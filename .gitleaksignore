@@ -1,0 +1,3 @@
+# Findings that were checked by hand and are not secrets.
+# An empty template in a test: the text "dev:{}".
+073f127a63808aba4eddd3120baa22cafd71ecb0:tests/test_secrets.py:curl-auth-user:46
