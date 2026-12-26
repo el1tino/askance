@@ -122,8 +122,8 @@ vulnerability was listed for any of the libraries. That can change every day.
 
 - **97 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
   misses.
-- **Every rule was removed once**, 69 for the verdicts and the import, and 31 for the web page. A test had to fail each
-  time.
+- **Every rule was removed once**, 69 for the verdicts and the import, and 31 for the web page. A
+  test had to fail each time.
 - **Damaged and hostile files:** 1,600 broken versions of the files, with impossible dates and
   numbers. Askance either read them or refused them with a message.
 - **Our own review** of the whole code. It is not an independent one.

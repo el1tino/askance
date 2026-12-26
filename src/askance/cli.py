@@ -1,6 +1,7 @@
 """Command line entry point."""
 
 import argparse
+import errno
 import io
 import ntpath
 import os
@@ -73,7 +74,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         for line in show(evidence, agent):
             print(line)
         sys.stdout.flush()
-    except BrokenPipeError:  # Whoever reads this, such as ``head``, has seen enough.
+    except OSError as error:
+        if error.errno not in (errno.EPIPE, errno.EINVAL):  # Windows gives the second one.
+            raise
+        # Whoever reads this, such as ``head``, has seen enough.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 

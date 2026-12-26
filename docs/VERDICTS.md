@@ -68,9 +68,8 @@ them, not the cases that existed before. No wrong Explained is known in the fina
 does not mean there is none.
 
 Every rule was also removed once, to check that a test then fails. In Phase 3, 9 of 37 removed
-rules went unnoticed at first, in Phase 5 another 4 of 52, and
-in the last check 1 of 17 new ones. The tests were extended until all
-were noticed.
+rules went unnoticed at first, in Phase 5 another 4 of 52, and in the last check 1 of 17 new ones.
+The tests were extended until all were noticed.
 
 ## The misses
 
