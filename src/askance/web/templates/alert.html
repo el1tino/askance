@@ -113,9 +113,9 @@
 <p>{{ short(step.name) }}{% if step.role %} <strong>{{ step.role }}</strong>{% endif %}</p>
 {% if step.process %}
 <p class="facts">Process {{ step.process.pid }}, started {{ times(step.process.started) }}, Sysmon record {{ short(step.process.record_id) }}</p>
-<p class="path">{{ short(step.process.image) }}</p>
-{{ copied(step.process.command_line) }}
 {% endif %}
+{% if step.path %}<p class="path">{{ short(step.path) }}</p>{% endif %}
+{% if step.process %}{{ copied(step.process.command_line) }}{% endif %}
 </li>
 {% else %}
 <li class="depth-0">

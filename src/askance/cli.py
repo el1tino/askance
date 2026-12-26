@@ -136,6 +136,8 @@ def _finding(finding: Finding, *, alone: bool) -> Iterator[str]:
         about = f"Sysmon record {process.record_id}, {show_time(process.started)}"
         name = ntpath.basename(process.image)
         yield f"  - {safe(f'{about}, {name}: {process.command_line}')}"
+    if finding.match.trail_ends_at:
+        yield f"  - Started by {safe(finding.match.trail_ends_at)}"
     for action in finding.match.candidates:
         yield f"  - {safe(f'Action {action.action_id}, {action.tool}: {action.command}')}"
         opened = show_time(action.opened) if action.opened else "no record"

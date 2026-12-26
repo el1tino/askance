@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from scene import BASH, NODE, POWERSHELL, Scene
+from scene import BASH, EXPLORER, NODE, POWERSHELL, Scene
 
 from askance import demo
 from askance.importers import read_evidence
@@ -194,13 +194,27 @@ def test_the_trail_goes_from_the_agent_down_to_the_flagged_program(tmp_path: Pat
     ]
 
 
+def test_the_trail_shows_where_the_agent_is_even_if_its_start_is_not_in_the_log(
+    tmp_path: Path,
+) -> None:
+    # Any program can be called claude.exe, so the analyst needs the folder.
+    scene = Scene(log_begins=700)
+    agent = scene.agent(image=r"C:\Users\dev\Downloads\claude.exe")
+    scene.flag(agent.action("npm test", 900).program)
+    judgement, evidence = look(scene, tmp_path)
+    [top, shell] = trail(judgement.findings[0], evidence)
+    assert (top.path, top.process) == (r"C:\Users\dev\Downloads\claude.exe", None)
+    assert shell.path == BASH
+
+
 def test_a_trail_without_the_agent_says_where_it_ends(tmp_path: Path) -> None:
     scene = Scene()
     scene.agent()
     scene.flag(scene.start(NODE, "node x.js", at=900))
     judgement, evidence = look(scene, tmp_path)
     [top, _] = trail(judgement.findings[0], evidence)
-    assert top == Step("explorer.exe", None, "The trail ends here. Its own start is not recorded.")
+    end = "The trail ends here. Its own start is not recorded."
+    assert top == Step("explorer.exe", EXPLORER, None, end)
 
 
 # Who approved it

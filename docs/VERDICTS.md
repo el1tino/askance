@@ -10,9 +10,9 @@ The full table is [below](#all-cases). It lists every case, including the misses
 
 | Test | What is real | Result |
 |---|---|---|
-| 88 labelled cases | Nothing. All files are made up | 84 right (95.5%), no wrong Explained |
+| 92 labelled cases | Nothing. All files are made up | 88 right (95.7%), no wrong Explained |
 | 3,600 random scenes with a known truth | Nothing. All files are made up | No wrong Explained, 660 right Explained |
-| 61 verdicts on three fresh Windows machines | Windows, shells, processes and Sysmon records | 61 right |
+| 61 verdicts on three fresh Windows machines | Windows, shells, processes and Sysmon records | 61 right in the final version. One earlier run got 60 |
 
 Each labelled case acts out a scene on a made-up PC, writes the files that would come out of
 it, and sends them through the whole program. [cases.py](../lab/verdicts/cases.py) says what
@@ -48,18 +48,22 @@ is the order in which things happened. The git history shows the same.
 
 5. The security review in Phase 5 looked again. **Three more ways to a wrong Explained were
    found.** They were added as cases, then fixed. A fourth new case covers letters that look
-   like an empty space. That hole was already closed in Phase 4.
+   like an empty space. That was a wrong Explained too, found and closed in Phase 4.
    - Defender named the attack with a new MITRE ATT&CK number, which Askance did not know.
    - PowerShell was started so that the user's start-up script ran before the approved command.
    - A session was resumed without a person, telemetry events were lost, and a saved rule was
      then taken for a click.
 
-So the engine has given a wrong Explained seven times during development, and each time a
-review found it, not the cases that existed before. No wrong Explained is known in the final
-version. That does not mean there is none.
+6. In the same phase, one of three Windows machines gave Not explained instead of needs review.
+   Windows had used the number of a finished process again within a second. Askance now also
+   compares the program's name. See [Matching test](MATCHING.md#what-failed-later).
+
+So there were eight ways to a wrong Explained during development, and each time a review found
+them, not the cases that existed before. No wrong Explained is known in the final version. That
+does not mean there is none.
 
 Every rule was also removed once, to check that a test then fails. In Phase 3, 9 of 37 removed
-rules went unnoticed at first, in Phase 5 another 4 of 51. The tests were extended until all
+rules went unnoticed at first, in Phase 5 another 4 of 52. The tests were extended until all
 were noticed.
 
 ## The misses

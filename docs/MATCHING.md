@@ -65,6 +65,23 @@ log every command exactly as it was:
 An unconfirmed link can never lead to Explained. With the downloaded Sysmon, run 9 is
 therefore unconfirmed and the score is 9 of 10. Use the Sysmon that is built into Windows.
 
+## What failed later
+
+On 26 December 2026, one of three machines got 3 of 4 in the second table. The log seemed not to
+show one of the two identical commands. The likely reason: Windows gives the number of a finished
+process to a new one, and two programs had the same number within one second. Askance then did not
+guess which one was meant.
+
+Two changes followed. Askance now also compares the program's name, as a real alert contains it.
+And the test now measures the reason, with 1,500 short programs on each of three machines:
+
+| Question | Answer |
+|---|---|
+| How often was a process number used again within a second? | 241 to 483 times in about 3,900 starts |
+| How many of the 4,500 started programs were missing in the Sysmon log? | none |
+
+If both programs have the same name too, the verdict stays Not explained.
+
 ## Run it again
 
 The saved records are in `tests/data/sysmon-runner`. Computer and user names were replaced,

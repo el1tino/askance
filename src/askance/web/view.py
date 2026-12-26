@@ -59,6 +59,7 @@ class Step:
     """One program in the process chain."""
 
     name: str
+    path: str
     process: ProcessStart | None  # None: the log has no record of it.
     role: str | None
 
@@ -144,15 +145,16 @@ def trail(finding: Finding, evidence: Evidence) -> list[Step]:
     found, child = finding.match, finding.match.agent_child
     if not found.chain:
         return []
-    top = ntpath.basename(found.trail_ends_at or "") or "an unknown program"
+    path = found.trail_ends_at or ""
+    top = ntpath.basename(path) or "an unknown program"
     if child is None:
-        steps = [Step(top, None, "The trail ends here. Its own start is not recorded.")]
+        steps = [Step(top, path, None, "The trail ends here. Its own start is not recorded.")]
     else:
         records = {process.guid: process for process in evidence.processes}
-        steps = [Step(top, records.get(child.parent_guid or ""), "The agent")]
+        steps = [Step(top, path, records.get(child.parent_guid or ""), "The agent")]
     for process in reversed(found.chain):
         role = "Flagged by Defender" if process is found.chain[0] else None
-        steps.append(Step(ntpath.basename(process.image), process, role))
+        steps.append(Step(ntpath.basename(process.image), process.image, process, role))
     return steps
 
 

@@ -9,7 +9,7 @@ was expected?
 
 **Answer: none of them does, in the pages read.**
 
-| | Agentmetry | RawTrail | AgentEDR | Askance (planned) |
+| | Agentmetry | RawTrail | AgentEDR | Askance |
 |---|---|---|---|---|
 | Platform | Windows and Linux tested, macOS partly | macOS 26+, Apple silicon | Linux | Windows 11 |
 | Source of evidence | Agent hooks, Claude Code telemetry | macOS system events, Claude Code transcripts | Linux kernel events | Hooks, telemetry and Sysmon |
@@ -17,7 +17,7 @@ was expected?
 | Records who approved each action | Partly | No, only the session's permission mode | No | Yes, from telemetry |
 | Takes in Defender alerts | No | No | No | Yes |
 | Verdict on such an alert | No | No | No | Yes |
-| State | Public alpha | Pre-1.0 | Early, no detection yet | Early, no verdict yet |
+| State | Public alpha | Pre-1.0 | Early, no detection yet | Early, not tested on real alerts |
 | Licence | Apache-2.0 | MIT | Apache-2.0, kernel part GPL-2.0 | Not chosen |
 
 ## Agentmetry

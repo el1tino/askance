@@ -145,6 +145,7 @@ def test_verdict_shows_the_verdict_first_then_reasons_and_evidence(
     assert out.splitlines()[1] == "Verdict: Explained"
     assert "The telemetry says a person approved action toolu_1_01." in out
     assert "node.exe: node jest" in out
+    assert r"Started by C:\Users\dev\.local\bin\claude.exe" in out
     assert "Sysmon record" in out
     assert "Action toolu_1_01, Bash: npm test" in out
     assert "user_temporary" in out
