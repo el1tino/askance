@@ -155,3 +155,15 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 ```
+
+## Licence
+
+Copyright (C) 2026 el1tino
+
+Askance and its Sigma rules are free software under the
+[GNU Affero General Public License, version 3](LICENSE). You may use, change and share them. If
+you share them, or let others use a changed version over a network, you must offer those people
+the source code under the same licence. There is no warranty.
+
+The two fonts of the web page have their own licence, the
+[SIL Open Font License](src/askance/web/static/fonts/LICENSE.txt).

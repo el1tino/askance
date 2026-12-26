@@ -18,7 +18,7 @@ was expected?
 | Takes in Defender alerts | No | No | No | Yes |
 | Verdict on such an alert | No | No | No | Yes |
 | State | Public alpha | Pre-1.0 | Early, no detection yet | Early, not tested on real alerts |
-| Licence | Apache-2.0 | MIT | Apache-2.0, kernel part GPL-2.0 | Not chosen |
+| Licence | Apache-2.0 | MIT | Apache-2.0, kernel part GPL-2.0 | AGPL-3.0 |
 
 ## Agentmetry
 
