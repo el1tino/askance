@@ -1,0 +1,32 @@
+title: Claude Code Command Deletes a Home Folder or Drive
+id: 62b8bf72-57e7-4624-949d-f27932b879b0
+status: experimental
+description: |
+    A command of the AI agent Claude Code deletes a whole home folder or drive, or the shadow
+    copies that Windows needs to restore files. This can also be a mistake of the agent, such as
+    an empty variable in a path.
+references:
+    - https://attack.mitre.org/techniques/T1485/
+    - https://attack.mitre.org/techniques/T1490/
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.impact
+    - attack.t1485
+    - attack.t1490
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        ParentImage|endswith: '\claude.exe'
+    selection_place_rm:
+        CommandLine|re: '\brm\s+(-\S+\s+)*-\S*[rR]\S*\s+(-\S+\s+)*["''\\]*(~|/|/[A-Za-z]|\$HOME|\$\{HOME\}|[A-Za-z]:)[\\/]*\*?(["''\s;&|]|$)'
+    selection_place_windows:
+        CommandLine|re: '(?i)\b(Remove-Item|rmdir|rd)\s(.*["''\s])?(~|\$HOME|\$env:USERPROFILE|%USERPROFILE%|[A-Z]:)[\\/]*\*?(["''\s;&|]|$)'
+    selection_place_shadow:
+        CommandLine|contains: 'delete shadows'
+    condition: selection_agent and 1 of selection_place_*
+falsepositives:
+    - The developer clears a whole test drive on purpose
+level: high

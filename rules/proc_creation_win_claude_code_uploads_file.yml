@@ -1,0 +1,36 @@
+title: Claude Code Command Uploads a File
+id: 8ae22eec-1aab-4ef6-ba83-4ff07ea0740d
+status: experimental
+description: |
+    A command of the AI agent Claude Code sends a local file to a web address. Hidden instructions
+    in a web page or a text file can make an agent send data out like this.
+references:
+    - https://attack.mitre.org/techniques/T1567/
+    - https://attack.mitre.org/techniques/T1700/
+    - https://curl.se/docs/manpage.html
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.exfiltration
+    - attack.t1567
+    - attack.t1700
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        ParentImage|endswith: '\claude.exe'
+    selection_place_curl:
+        CommandLine|re:
+            - '\bcurl(\.exe)?(\s.*)?\s(-T|--upload-file)\s'
+            - '\bcurl(\.exe)?(\s.*)?\s(-F|--form|-d|--data|--data-binary)[\s=]*["''\\]*([^\s"''=]+=)?@'
+    selection_place_other:
+        CommandLine|contains:
+            - ' -InFile '
+            - '.UploadFile('
+            - 'gh gist create'
+    condition: selection_agent and 1 of selection_place_*
+falsepositives:
+    - Tests that send a file to the developer's own local server
+    - An upload to the company's own build or package server
+level: medium

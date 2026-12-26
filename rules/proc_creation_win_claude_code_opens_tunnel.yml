@@ -1,0 +1,35 @@
+title: Claude Code Command Opens a Tunnel to the Internet
+id: b6815174-4d27-438c-9c91-5d196a3605c0
+status: experimental
+description: |
+    A command of the AI agent Claude Code makes a port of this computer reachable from outside,
+    past the firewall.
+references:
+    - https://attack.mitre.org/techniques/T1572/
+    - https://learn.microsoft.com/azure/developer/dev-tunnels/overview
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.command-and-control
+    - attack.t1572
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        ParentImage|endswith: '\claude.exe'
+    selection_place_tools:
+        CommandLine|contains:
+            - 'ngrok http'
+            - 'ngrok tcp'
+            - 'cloudflared tunnel'
+            - 'cloudflared.exe tunnel'
+            - 'devtunnel host'
+            - 'tailscale funnel'
+            - 'localtunnel'
+    selection_place_ssh:
+        CommandLine|re: '\bssh(\.exe)?(\s.*)?\s-R\s'
+    condition: selection_agent and 1 of selection_place_*
+falsepositives:
+    - The developer tests a webhook or shows a web page to a colleague
+level: medium

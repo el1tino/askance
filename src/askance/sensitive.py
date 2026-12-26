@@ -116,12 +116,24 @@ def _parts(place: str | tuple[str, str]) -> tuple[re.Pattern[str], ...]:
 _LIST = {kind: [_parts(place) for place in places] for kind, places in _PLACES.items()}
 _ENCODED = re.compile(r"\s-e[a-z]*\s+[\"']?([A-Za-z0-9+/]{8,}=*)", re.IGNORECASE)
 # How Defender names the same places: attack categories and MITRE ATT&CK techniques.
-_CATEGORIES = {"credentialaccess": CREDENTIALS, "persistence": PERSISTENCE}
+# Checked against ATT&CK 20.2. Version 19 gave switching off security tools a new category
+# and new numbers, so the old numbers (T1562, T1070.001) stand next to the new ones.
+_CATEGORIES = {
+    "credentialaccess": CREDENTIALS,
+    "persistence": PERSISTENCE,
+    "defenseimpairment": PROTECTION,
+}
 _TECHNIQUES = {
     BROWSER: ("T1539", "T1555.003", "T1185"),
-    CREDENTIALS: ("T1003", "T1552", "T1555", "T1558"),
-    PERSISTENCE: ("T1037", "T1053", "T1543", "T1546", "T1547", "T1176"),
-    PROTECTION: ("T1562", "T1070.001"),
+    CREDENTIALS: (
+        *("T1003", "T1040", "T1056", "T1110", "T1111", "T1187", "T1212", "T1528", "T1552"),
+        *("T1555", "T1556", "T1557", "T1558", "T1606", "T1621", "T1649"),
+    ),
+    PERSISTENCE: (
+        *("T1037", "T1053", "T1098", "T1136", "T1137", "T1176", "T1197", "T1505", "T1542"),
+        *("T1543", "T1546", "T1547", "T1554"),
+    ),
+    PROTECTION: ("T1562", "T1070.001", "T1685", "T1686", "T1687", "T1688", "T1689", "T1690"),
 }
 _QUOTING = re.compile(r"[\"'^`]|\\(?= )")
 

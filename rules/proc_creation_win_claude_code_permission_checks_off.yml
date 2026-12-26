@@ -1,0 +1,30 @@
+title: Claude Code Started With Permission Checks Off
+id: ccd94ab0-4a93-4586-98e5-55d09df07d58
+status: experimental
+description: |
+    Someone started the AI agent Claude Code so that it does not ask before it acts.
+    Everything it does afterwards happened without a person's approval.
+references:
+    - https://code.claude.com/docs/en/permission-modes
+    - https://code.claude.com/docs/en/cli-reference
+    - https://attack.mitre.org/techniques/T1059/
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.execution
+    - attack.t1059
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        Image|endswith: '\claude.exe'
+    selection_flag:
+        CommandLine|contains:
+            - '--dangerously-skip-permissions'
+            - '--permission-mode bypassPermissions'
+            - '--permission-mode=bypassPermissions'
+    condition: all of selection_*
+falsepositives:
+    - A developer who starts the agent this way on purpose, for example in a virtual machine that is thrown away
+level: medium

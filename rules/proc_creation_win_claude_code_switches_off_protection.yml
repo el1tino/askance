@@ -1,0 +1,44 @@
+title: Claude Code Command Switches Off Protection or Logs
+id: 99bbe245-88d5-4cd1-92fe-9781e1dca29a
+status: experimental
+description: |
+    A command of the AI agent Claude Code changes Microsoft Defender, stops a security service,
+    switches off the firewall or clears a Windows event log.
+references:
+    - https://learn.microsoft.com/powershell/module/defender/set-mppreference
+    - https://attack.mitre.org/techniques/T1685/
+    - https://attack.mitre.org/techniques/T1685/005/
+    - https://attack.mitre.org/techniques/T1686/003/
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.defense-impairment
+    - attack.t1685
+    - attack.t1685.001
+    - attack.t1685.005
+    - attack.t1686.003
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        ParentImage|endswith: '\claude.exe'
+    selection_place_words:
+        CommandLine|contains:
+            - 'Set-MpPreference'
+            - 'Add-MpPreference'
+            - 'wevtutil cl '
+            - 'wevtutil.exe cl '
+            - 'Clear-EventLog'
+    selection_place_firewall:
+        CommandLine|contains|all:
+            - 'advfirewall'
+            - 'state off'
+    selection_place_service:
+        CommandLine|re:
+            - '(?i)\b(net1?|sc)(\.exe)?\s+(stop|pause|config|delete)\s+(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc)\b'
+            - '(?i)\b(Stop|Set|Remove)-Service\b.*\b(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc)\b'
+    condition: selection_agent and 1 of selection_place_*
+falsepositives:
+    - A Defender exclusion for a build folder that the developer asked for
+level: high

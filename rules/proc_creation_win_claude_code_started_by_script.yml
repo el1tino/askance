@@ -1,0 +1,45 @@
+title: Claude Code Started by a Script With Permission Checks Off
+id: 81c44317-a8f2-43c3-a7a7-cfbb016a10bf
+status: experimental
+description: |
+    A script started the AI agent Claude Code with a ready-made task and without permission checks.
+    The malicious Nx packages of August 2025 used this to search developers' computers for
+    passwords and keys. That code skipped Windows. This rule looks for the same pattern there.
+references:
+    - https://nx.dev/blog/s1ngularity-postmortem
+    - https://aikido.dev/blog/popular-nx-packages-compromised-on-npm
+    - https://code.claude.com/docs/en/cli-reference
+    - https://attack.mitre.org/techniques/T1204/005/
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.execution
+    - attack.t1059
+    - attack.t1204.005
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        Image|endswith: '\claude.exe'
+    selection_script:
+        ParentImage|endswith:
+            - '\node.exe'
+            - '\bun.exe'
+            - '\python.exe'
+            - '\pythonw.exe'
+            - '\wscript.exe'
+            - '\cscript.exe'
+    selection_flag:
+        CommandLine|contains:
+            - '--dangerously-skip-permissions'
+            - '--permission-mode bypassPermissions'
+            - '--permission-mode=bypassPermissions'
+    selection_task:
+        CommandLine|contains:
+            - ' -p '
+            - ' --print '
+    condition: all of selection_*
+falsepositives:
+    - The team's own build or review script that runs the agent without a person
+level: high

@@ -1,0 +1,42 @@
+title: Script Writes the Settings of Claude Code
+id: fb29b7e9-cf02-4ec1-a55d-f81e852fcb27
+status: experimental
+description: |
+    A script or shell wrote a settings file of the AI agent Claude Code. Settings can hold hooks,
+    which are commands that run by themselves, for example each time the agent starts. Malicious
+    npm packages have used this to stay on a computer. Needs Sysmon event 11 (file created).
+references:
+    - https://code.claude.com/docs/en/hooks
+    - https://code.claude.com/docs/en/settings
+    - https://safedep.io/malicious-npm-packages-claude-code-hooks/
+    - https://attack.mitre.org/techniques/T1546/
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1546
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection_file:
+        TargetFilename|endswith:
+            - '\.claude\settings.json'
+            - '\.claude\settings.local.json'
+    selection_script:
+        Image|endswith:
+            - '\node.exe'
+            - '\bun.exe'
+            - '\python.exe'
+            - '\pythonw.exe'
+            - '\wscript.exe'
+            - '\cscript.exe'
+            - '\powershell.exe'
+            - '\pwsh.exe'
+            - '\cmd.exe'
+            - '\bash.exe'
+    condition: all of selection_*
+falsepositives:
+    - A team's set-up script that installs shared settings for the agent
+level: medium

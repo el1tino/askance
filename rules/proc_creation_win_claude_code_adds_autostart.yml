@@ -1,0 +1,46 @@
+title: Claude Code Command Adds a Program That Starts by Itself
+id: d80af9c0-0922-4dbc-aaff-33ac40358679
+status: experimental
+description: |
+    A command of the AI agent Claude Code adds a scheduled task, a Run key, a file in the Startup
+    folder, a service or a line in the PowerShell profile. What it adds keeps running after the
+    agent has ended.
+references:
+    - https://attack.mitre.org/techniques/T1053/005/
+    - https://attack.mitre.org/techniques/T1547/001/
+    - https://attack.mitre.org/techniques/T1543/003/
+    - https://attack.mitre.org/techniques/T1546/013/
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.execution
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1053.005
+    - attack.t1543.003
+    - attack.t1546.013
+    - attack.t1547.001
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        ParentImage|endswith: '\claude.exe'
+    selection_place_schtasks:
+        CommandLine|contains|all:
+            - 'schtasks'
+            - '/create'
+    selection_place_run:
+        CommandLine|re: '(?i)CurrentVersion[\\/]+Run'
+    selection_place_other:
+        CommandLine|contains:
+            - 'Register-ScheduledTask'
+            - 'New-Service '
+            - '\Start Menu\Programs\Startup'
+            - '/Start Menu/Programs/Startup'
+            - 'PowerShell_profile.ps1'
+    condition: selection_agent and 1 of selection_place_*
+falsepositives:
+    - The developer asked the agent for a scheduled task or a service
+    - A command that only reads the Run key
+level: medium

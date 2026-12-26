@@ -1,0 +1,36 @@
+title: Claude Code Command Downloads and Runs in One Step
+id: 00afb354-1280-4664-a06f-6986b967b496
+status: experimental
+description: |
+    A command of the AI agent Claude Code downloads a script and runs it at once. Nobody can read
+    it first, and the approval only shows the address.
+references:
+    - https://attack.mitre.org/techniques/T1105/
+    - https://attack.mitre.org/techniques/T1059/001/
+    - https://attack.mitre.org/techniques/T1059/004/
+author: el1tino
+date: 2026-12-26
+tags:
+    - attack.command-and-control
+    - attack.execution
+    - attack.t1059.001
+    - attack.t1059.004
+    - attack.t1105
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_agent:
+        ParentImage|endswith: '\claude.exe'
+    selection_place_pipe:
+        CommandLine|re:
+            - '(?i)\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b[^|]*\|\s*(bash|sh|zsh|node|python3?|powershell|pwsh|iex|Invoke-Expression)\b'
+            - '(?i)\b(iex|Invoke-Expression)\b.*\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b'
+    selection_place_certutil:
+        CommandLine|contains|all:
+            - 'certutil'
+            - 'urlcache'
+    condition: selection_agent and 1 of selection_place_*
+falsepositives:
+    - Official installers of developer tools are often started this way
+level: medium
