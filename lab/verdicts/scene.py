@@ -293,6 +293,7 @@ class Agent:
         self.scene = scene
         self.number = number
         self.telemetry = telemetry
+        self.interactive = interactive
         self.session = f"session-{number}"
         self.cleared_at = float("inf")
         self.actions: list[Action] = []

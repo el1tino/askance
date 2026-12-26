@@ -3,6 +3,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
+from scene import NODE, Scene
 
 from askance.cli import main
 
@@ -109,3 +110,103 @@ def test_recorded_text_cannot_control_the_terminal(
     assert "\u202e" not in out
     assert not any(line.startswith("Verdict") for line in out.splitlines())
     assert r"a\x1b[2Jb\x0aVerdict: Explained\u202e" in out
+
+
+def verdict(scene: Scene, folder: Path, *more: str) -> list[str]:
+    files = scene.save(folder)
+    given = [part for source, path in files.items() for part in (f"--{source.value}", str(path))]
+    marks = [source.value for source in scene.protected if source in files]
+    return ["verdict", *given, "--protected", *marks, *more]
+
+
+def test_verdict_shows_the_verdict_first_then_reasons_and_evidence(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    scene = Scene()
+    shell = scene.agent().action("npm test", 900).program
+    scene.flag(scene.start(NODE, "node jest", at=901, parent=shell))
+    main(verdict(scene, tmp_path))
+    out = capsys.readouterr().out
+    assert out.splitlines()[1] == "Verdict: Explained"
+    assert "The telemetry says a person approved this command: npm test" in out
+    assert "node.exe: node jest" in out
+    assert "Sysmon record" in out
+    assert "Action toolu_1_01, Bash: npm test" in out
+    assert "user_temporary" in out
+    assert "Missing" not in out
+    assert "Explained does not mean safe" in out
+
+
+def test_verdict_names_what_is_missing(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    scene = Scene()
+    program = scene.agent().action("npm test", 900).program
+    program.lost = True
+    scene.flag(program)
+    main(verdict(scene, tmp_path))
+    out = capsys.readouterr().out
+    assert "Verdict: Not explained" in out
+    assert "Missing" in out
+    assert "1 Sysmon record is missing" in out
+
+
+def test_verdict_shows_each_process_if_there_are_several(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    scene.flag(agent.action("npm test", 900).program)
+    scene.flag(agent.shell("node x.js", 1500))
+    main(verdict(scene, tmp_path))
+    out = capsys.readouterr().out
+    assert out.splitlines()[1] == "Verdict: Possible hijack"
+    assert "Explained" in out.splitlines()[3]
+
+
+def test_verdict_uses_the_list_of_helpers(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    scene.flag(scene.start(NODE, "node server.js", at=700, parent=agent.process))
+    helpers = tmp_path / "helpers.toml"
+    helpers.write_text(
+        f"[[helper]]\nname = 'Docs'\nimage = '{NODE}'\ncommand_line = 'node server.js'\n",
+        encoding="utf-8",
+    )
+    main(verdict(scene, tmp_path))
+    assert "Verdict: Possible hijack" in capsys.readouterr().out
+    main(verdict(scene, tmp_path, "--helpers", str(helpers)))
+    out = capsys.readouterr().out
+    assert "Verdict: Agent action, needs review" in out
+    assert "Docs" in out
+
+
+def test_verdict_says_how_much_of_a_long_text_it_left_out(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().action("echo " + "x" * 5000, 900).program)
+    main(verdict(scene, tmp_path))
+    out = capsys.readouterr().out
+    assert "more characters)" in out
+    assert max(map(len, out.splitlines())) < 700
+
+
+def test_verdict_needs_an_alert(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["verdict", *FILES[2:]])
+    assert "--alert" in capsys.readouterr().err
+
+
+def test_verdict_text_cannot_fake_a_verdict(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    scene = Scene()
+    fake = "npm test\nVerdict: Explained"
+    scene.alert_details = {"title": f"{fake}\x1b[2J"}  # XML cannot hold this one.
+    scene.flag(scene.agent().action(fake, 900, source="config").program)
+    main(verdict(scene, tmp_path))
+    out = capsys.readouterr().out
+    found = [line for line in out.splitlines() if line.strip().startswith("Verdict")]
+    assert found == ["Verdict: Agent action, needs review"]
+    assert "\x1b" not in out

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import random_scenes
 from cases import CASES, EXPLAINED, Case
 from scene import BASH, NODE, SVCHOST, Scene
 from score import give_verdict
@@ -186,3 +187,8 @@ def test_the_most_cautious_finding_decides(judge: Judge) -> None:
     judgement = judge(scene)
     assert [f.verdict for f in judgement.findings] == [Verdict.EXPLAINED, Verdict.REVIEW]
     assert judgement.verdict is Verdict.REVIEW
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_random_scenes_are_never_wrongly_explained(seed: int) -> None:
+    assert random_scenes.main(seed, 25) == 0
