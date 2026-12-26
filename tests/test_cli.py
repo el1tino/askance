@@ -51,10 +51,29 @@ def test_inspect_names_missing_files_and_gaps(
     start = text.index("<Event ", text.index("<EventRecordID>5<"))
     end = text.index("<Event ", start + 10)
     (tmp_path / "s.xml").write_text(text[:start] + text[end:], encoding="utf-8")
-    main(["inspect", "--alert", FILES[1], "--sysmon", str(tmp_path / "s.xml")])
+    main(["inspect", "--alert", FILES[1], "--sysmon", str(tmp_path / "s.xml"), *FILES[-2:]])
     out = capsys.readouterr().out
     assert "1 Sysmon record is missing" in out
     assert "telemetry  not given: the verdict can never be Explained" in out
+    assert "Link: cannot be checked without telemetry" in out
+    assert "no action" not in out
+
+
+def test_inspect_says_no_action_only_if_there_was_telemetry(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main(["inspect", *FILES])
+    out = capsys.readouterr().out
+    assert "Link: no action" in out
+    assert "cannot be checked" not in out
+
+
+def test_inspect_counts_one_record_as_one(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    (tmp_path / "alert.json").write_text('{"id": "a", "evidence": []}', encoding="utf-8")
+    main(["inspect", "--alert", str(tmp_path / "alert.json")])
+    assert "changeable, 1 record\n" in capsys.readouterr().out
 
 
 def test_inspect_reports_a_bad_file_in_plain_words(

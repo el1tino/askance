@@ -11,7 +11,8 @@ from importlib.metadata import version
 from pathlib import Path
 
 from askance.importers import ImportProblem, read_evidence
-from askance.matching import Match, match
+from askance.importers.common import count
+from askance.matching import Link, Match, match
 from askance.records import NEEDED, Evidence, Source, SourceFile
 
 
@@ -76,14 +77,17 @@ def _report(evidence: Evidence, agent: str) -> Iterator[str]:
         for flagged in alert.processes:
             yield f"  Flagged process {flagged.pid}, started {_time(flagged.started)}"
             found = match(flagged, evidence.processes, evidence.actions, {agent})
-            yield from _link(found)
+            if found.link is Link.NO_ACTION and Source.TELEMETRY in evidence.missing:
+                yield "  Link: cannot be checked without telemetry"
+            else:
+                yield from _link(found)
     yield "\nThis is not a verdict. It only shows what was read and what fits together."
 
 
 def _file(file: SourceFile) -> Iterator[str]:
     mark = "protected" if file.protected else "changeable"
     covered = f", {_time(file.first)} to {_time(file.last)}" if file.first and file.last else ""
-    yield f"  {file.source.value:<10} {mark}, {file.records:,} records{covered}"
+    yield f"  {file.source.value:<10} {mark}, {count(file.records, 'record')}{covered}"
     for gap in file.gaps:
         start = f"from {_time(gap.start)} " if gap.start else ""
         end = f"until {_time(gap.end)}" if gap.end else ""
