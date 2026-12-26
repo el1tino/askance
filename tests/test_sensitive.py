@@ -4,7 +4,15 @@ import base64
 
 import pytest
 
-from askance.sensitive import BROWSER, CREDENTIALS, PERSISTENCE, PROTECTION, UNREADABLE, find
+from askance.sensitive import (
+    BROWSER,
+    CREDENTIALS,
+    PERSISTENCE,
+    PROTECTION,
+    UNREADABLE,
+    find,
+    find_in_alert,
+)
 
 
 def encoded(text: str) -> str:
@@ -70,6 +78,41 @@ def test_names_the_kind_of_place(category: str, text: str) -> None:
 )
 def test_quotes_inside_a_word_do_not_hide_it(text: str) -> None:
     assert find(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "npm test \u202e&& node x.js",
+        "npm test \u200b",
+        "npm test \x1b[8m&& node x.js",
+        "npm test" + " " * 80 + "&& node x.js",
+        "npm test" + "\n" * 12 + "node x.js",
+    ],
+)
+def test_text_that_a_screen_hides_cannot_be_read(text: str) -> None:
+    assert find(text) == (UNREADABLE,)
+
+
+@pytest.mark.parametrize(
+    ("title", "categories", "techniques", "kinds"),
+    [
+        ("Suspicious file", ["CredentialAccess"], [], (CREDENTIALS,)),
+        ("Suspicious file", ["Credential access"], [], (CREDENTIALS,)),
+        ("Suspicious file", ["Execution"], ["T1003.001"], (CREDENTIALS,)),
+        ("Suspicious file", ["Execution"], ["T1555.003"], (BROWSER, CREDENTIALS)),
+        ("Suspicious file", ["Persistence"], [], (PERSISTENCE,)),
+        ("Suspicious file", [], ["T1053.005"], (PERSISTENCE,)),
+        ("Suspicious file", ["DefenseEvasion"], ["T1562.001"], (PROTECTION,)),
+        ("Suspicious access to LSASS service", [], [], (CREDENTIALS,)),
+        ("Suspicious PowerShell command line", ["Execution"], ["T1059.001"], ()),
+        ("Suspicious file", ["DefenseEvasion"], ["T1027"], ()),
+    ],
+)
+def test_defender_can_name_the_kind_too(
+    title: str, categories: list[str], techniques: list[str], kinds: tuple[str, ...]
+) -> None:
+    assert find_in_alert(title, categories, techniques) == kinds
 
 
 def test_looks_inside_encoded_commands() -> None:

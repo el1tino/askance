@@ -5,7 +5,7 @@ from subprocess import list2cmdline
 
 import pytest
 
-from askance.commands import Text, compare, split_command_line
+from askance.commands import Text, compare, is_usual_shell, split_command_line
 
 BASH = r"C:\Program Files\Git\bin\bash.exe"
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -141,3 +141,23 @@ def test_an_unexpected_powershell_option_is_not_familiar() -> None:
 @pytest.mark.parametrize("recorded", [None, "", "  "])
 def test_without_a_recorded_command_nothing_can_be_compared(recorded: str | None) -> None:
     assert compare(recorded, BASH, wrapped("npm test")) is Text.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("image", "usual"),
+    [
+        (r"C:\Program Files\Git\bin\bash.exe", True),
+        (r"c:\program files\git\usr\bin\BASH.EXE", True),
+        (r"C:\Program Files (x86)\Git\bin\bash.exe", True),
+        (r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", True),
+        (r"C:\Program Files\PowerShell\7\pwsh.exe", True),
+        (r"C:\Windows\System32\bash.exe", False),  # Runs Linux programs. Sysmon misses them.
+        (r"C:\Windows\Temp\bash.exe", False),
+        (r"C:\Program Files\..\repo\bash.exe", False),
+        (r"C:\repo\Program Files\Git\bin\bash.exe", False),
+        (r"C:\Users\dev\AppData\Local\Programs\Git\bin\bash.exe", False),
+        (r"bash.exe", False),
+    ],
+)
+def test_only_an_administrator_can_change_the_usual_shell_folders(image: str, usual: bool) -> None:
+    assert is_usual_shell(image) is usual

@@ -45,6 +45,8 @@ _SET_IN = {
     "pluginHook": "plugin",
 }
 
+SENT_TWICE = "there is more than one decision or result for this action"
+COMPUTERS_DISAGREE = "the events of this action name different computers"
 COMMANDS_DISAGREE = "the records of this action show different commands"
 APPROVAL_DISAGREES = "the events of this action disagree about who approved it"
 NO_DECISION = "there is no decision for this action"
@@ -257,6 +259,12 @@ def _join(
     else:
         [decided_by] = sources
         approval = _approval(decided_by, interactive)
+
+    if len(decided) > 1 or len(finished) > 1:
+        notes.append(SENT_TWICE)
+        decided_by = approval = None
+    if len({event.computer for event, _ in found}) > 1:
+        notes.append(COMPUTERS_DISAGREE)
 
     commands = {action.command for _, action in found} - {None}
     if len(commands) > 1:

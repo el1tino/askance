@@ -8,6 +8,10 @@ from datetime import datetime
 from enum import Enum
 
 
+def show_time(time: datetime) -> str:
+    return time.isoformat(sep=" ", timespec="milliseconds").replace("+00:00", " UTC")
+
+
 class Source(Enum):
     ALERT = "alert"
     TELEMETRY = "telemetry"
@@ -40,6 +44,13 @@ class Gap:
     start: datetime | None
     end: datetime | None
     reason: str
+    wrong_times: bool = False  # Records are there, but their times cannot be trusted.
+
+    def show(self) -> str:
+        start = f"from {show_time(self.start)} " if self.start else ""
+        end = f"until {show_time(self.end)}" if self.end else ""
+        where = f" ({(start + end).strip()})" if start or end else ""
+        return f"{self.reason}{where}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +132,7 @@ class Alert:
     severity: str | None
     created: datetime | None
     processes: tuple[FlaggedProcess, ...]
+    sensitive: tuple[str, ...] = ()  # What Defender says was touched.
     notes: tuple[str, ...] = ()
 
 

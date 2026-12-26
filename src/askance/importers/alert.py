@@ -13,6 +13,7 @@ from askance.importers.common import (
     read_time,
 )
 from askance.records import Alert, FlaggedProcess
+from askance.sensitive import find_in_alert
 
 _PROCESS = "#microsoft.graph.security.processEvidence"
 _DEVICE = "#microsoft.graph.security.deviceEvidence"
@@ -62,8 +63,19 @@ def _alert(item: dict[str, Any]) -> Alert:
         severity=optional_text(item.get("severity")),
         created=read_time(created) if created else None,
         processes=tuple(_process(part, devices) for part in usable),
+        sensitive=find_in_alert(
+            optional_text(item.get("title")) or "",
+            _texts(item, "categories") + _texts(item, "category"),  # The second one is older.
+            _texts(item, "mitreTechniques"),
+        ),
         notes=notes,
     )
+
+
+def _texts(item: dict[str, Any], name: str) -> list[str]:
+    value = item.get(name)
+    values = value if isinstance(value, list) else [value]
+    return [value for value in values if isinstance(value, str)]
 
 
 def _process(part: dict[str, Any], devices: dict[str | None, str | None]) -> FlaggedProcess:

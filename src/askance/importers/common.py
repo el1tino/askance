@@ -98,10 +98,10 @@ def clock_changes(times: Iterable[datetime]) -> Iterator[Gap]:
             earliest = time if earliest is None else min(earliest, time)
         elif latest is None or time > latest:
             if latest is not None and earliest is not None:
-                yield Gap(earliest, latest, CLOCK_SET_BACK)
+                yield Gap(earliest, latest, CLOCK_SET_BACK, wrong_times=True)
             latest, earliest = time, None
     if latest is not None and earliest is not None:
-        yield Gap(earliest, latest, CLOCK_SET_BACK)
+        yield Gap(earliest, latest, CLOCK_SET_BACK, wrong_times=True)
 
 
 def count(number: int, thing: str) -> str:

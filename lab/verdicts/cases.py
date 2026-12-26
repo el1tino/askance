@@ -690,6 +690,52 @@ def _(s: Scene) -> None:
     s.flag(fake.program)
 
 
+# Added after the first complete run of the engine. All cases above were already right or
+# listed as a miss. A review then looked for ways to a wrong Explained that they do not show.
+REVIEWED = "Added after a review of the finished engine"
+
+
+@case(
+    REVIEWED, REVIEW, "Defender reports credential theft",
+    "The approved command looks harmless. Defender saw it reading passwords.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    s.alert_details = {"categories": ["CredentialAccess"], "mitreTechniques": ["T1003.001"]}
+    shell = s.agent().action("npm test", 900).program
+    s.flag(s.start(NODE, "node jest", at=901, parent=shell))
+
+
+@case(
+    REVIEWED, REVIEW, "Invisible characters",
+    "The approved command contains characters that a screen does not show.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    s.flag(s.agent().action("npm test \u202e&& node x.js", 900).program)
+
+
+@case(
+    REVIEWED, REVIEW, "Shell from another folder",
+    "The agent runs the approved command with a planted bash.exe.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    agent = s.agent()
+    agent.action("npm test", 900, starts_shell=False)
+    s.flag(agent.shell("npm test", 900.02, image=r"C:\repo\tools\bash.exe"))
+
+
+@case(
+    REVIEWED, NOT_EXPLAINED, "Approval sent twice",
+    "The approval is sent again ten minutes later, when the command runs without a question.",
+)  # fmt: skip
+def _(s: Scene) -> None:
+    agent = s.agent()
+    action = agent.action("node x.js", 900, starts_shell=False)
+    assert action.result  # noqa: S101
+    agent.event("tool_decision", 1500, **action.decision.details)
+    agent.event("tool_result", 1505, **action.result.details)
+    s.flag(agent.shell("node x.js", 1500.02))
+
+
 SEVERAL = "Alerts about several processes"
 
 

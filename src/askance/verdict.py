@@ -1,0 +1,366 @@
+"""Decide what an alert means, with fixed rules.
+
+``Not explained`` is the default. Every other verdict has to be proven, and every verdict
+says why. The rules are described in docs/DESIGN.md.
+"""
+
+import ntpath
+from collections import defaultdict
+from collections.abc import Collection, Iterable, Iterator
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import Enum
+
+from askance.commands import is_usual_shell
+from askance.matching import CLOCK_STEP, Link, Match, match, same_computer
+from askance.records import (
+    NEEDED,
+    AgentAction,
+    Alert,
+    Approval,
+    Evidence,
+    FlaggedProcess,
+    Gap,
+    ProcessStart,
+    Source,
+    show_time,
+)
+
+
+class Verdict(Enum):
+    EXPLAINED = "Explained"
+    REVIEW = "Agent action, needs review"
+    NOT_EXPLAINED = "Not explained"
+    HIJACK = "Possible hijack"
+
+
+# If an alert is about several processes, the most cautious verdict counts.
+_CAUTION = [Verdict.EXPLAINED, Verdict.REVIEW, Verdict.NOT_EXPLAINED, Verdict.HIJACK]
+
+
+@dataclass(frozen=True, slots=True)
+class Finding:
+    """The verdict on one flagged process."""
+
+    flagged: FlaggedProcess
+    verdict: Verdict
+    reasons: tuple[str, ...]
+    missing: tuple[str, ...]  # What evidence is missing or cannot be trusted.
+    match: Match
+
+
+@dataclass(frozen=True, slots=True)
+class Judgement:
+    """The verdict on a whole alert."""
+
+    alert: Alert
+    verdict: Verdict
+    reasons: tuple[str, ...]  # Reasons that are not about one process.
+    findings: tuple[Finding, ...]
+
+
+@dataclass(slots=True)
+class _Case:
+    """Everything that speaks against ``Explained``."""
+
+    doubts: list[str] = field(default_factory=list)  # A person has to look at these.
+    missing: list[str] = field(default_factory=list)  # These leave the question open.
+
+
+def judge(alert: Alert, evidence: Evidence, agent_names: Collection[str]) -> Judgement:
+    """``agent_names`` are lower-case program names, such as ``claude.exe``."""
+    findings = tuple(
+        _judge_process(flagged, alert, evidence, agent_names) for flagged in alert.processes
+    )
+    reasons = list(alert.notes)
+    if not alert.processes:
+        reasons.append("The alert names no process that could be looked up.")
+    verdicts = [finding.verdict for finding in findings]
+    if reasons:
+        verdicts.append(Verdict.NOT_EXPLAINED)
+    return Judgement(alert, max(verdicts, key=_CAUTION.index), tuple(reasons), findings)
+
+
+def _judge_process(
+    flagged: FlaggedProcess, alert: Alert, evidence: Evidence, agent_names: Collection[str]
+) -> Finding:
+    found = match(flagged, evidence.processes, evidence.actions, agent_names)
+    child = found.agent_child
+    missing = [f"The {source.value} file was not given." for source in evidence.missing]
+
+    def finding(verdict: Verdict, reasons: Iterable[str], more: Iterable[str] = ()) -> Finding:
+        return Finding(flagged, verdict, tuple(reasons), (*missing, *more), found)
+
+    if found.link is Link.NOT_RECORDED:
+        if Source.SYSMON in evidence.missing:
+            return finding(Verdict.NOT_EXPLAINED, ["Nothing shows what started this process."])
+        return finding(Verdict.NOT_EXPLAINED, *_not_recorded(flagged, evidence))
+
+    seen = _program(found.chain[0])
+    if flagged.image and ntpath.basename(flagged.image).lower() != seen.lower():
+        named = ntpath.basename(flagged.image)
+        reason = f"The alert names {named}, but the Sysmon log shows {seen} for this process."
+        return finding(Verdict.NOT_EXPLAINED, [reason])
+
+    if child is None:
+        return finding(Verdict.NOT_EXPLAINED, *_no_agent(found, evidence, agent_names))
+
+    if Source.TELEMETRY in evidence.missing:
+        reason = f"The agent started {_program(child)}, but nothing shows what the agent did."
+        return finding(Verdict.NOT_EXPLAINED, [reason])
+
+    if found.link is Link.NO_ACTION:
+        return finding(*_no_action(child, evidence))
+
+    case = _Case()
+    _check_evidence(case, flagged, found, child, evidence)
+    _check_action(case, found, child, evidence)
+    if alert.sensitive:
+        case.doubts.append(
+            f"Defender's alert is about a sensitive place: {_list(alert.sensitive)}."
+        )
+    reasons = list(_what_happened(found, child))
+    if case.missing:
+        reasons.append("The evidence is not complete, so this link does not count as proven.")
+        return finding(Verdict.NOT_EXPLAINED, [*reasons, *case.doubts], case.missing)
+    if case.doubts:
+        return finding(Verdict.REVIEW, [*reasons, *case.doubts])
+    return finding(Verdict.EXPLAINED, reasons)
+
+
+# No recorded action
+
+
+def _not_recorded(flagged: FlaggedProcess, evidence: Evidence) -> tuple[list[str], list[str]]:
+    when = show_time(flagged.started)
+    reasons = [f"The Sysmon log does not clearly show process {flagged.pid}, started {when}."]
+    others = sorted(
+        (
+            process
+            for process in evidence.processes
+            if process.pid == flagged.pid and same_computer(process.computer, flagged.computer)
+        ),
+        key=lambda process: abs(process.started - flagged.started),
+    )
+    if others:
+        other = others[0]
+        reasons.append(
+            f"The closest record with this process ID is {_program(other)}, "
+            f"started {show_time(other.started)}. Windows uses process IDs again."
+        )
+    at = flagged.started
+    return reasons, list(_holes(evidence, Source.SYSMON, flagged.computer, at, at))
+
+
+def _no_agent(
+    found: Match, evidence: Evidence, agent_names: Collection[str]
+) -> tuple[list[str], list[str]]:
+    first, last = found.chain[0], found.chain[-1]
+    if _program(first).lower() in agent_names:
+        return ["The flagged program is the agent itself, not something the agent did."], []
+    top = ntpath.basename(found.trail_ends_at or "") or "an unknown program"
+    missing = [f"The Sysmon log does not show what started {top}."]
+    # Its record may be in a gap. Nobody knows when it started, only that it was earlier.
+    missing += (
+        _show_gap(Source.SYSMON, gap)
+        for gap in _gaps(evidence, Source.SYSMON, None, last.started)
+        if not gap.wrong_times
+    )
+    return [
+        f"No link to the agent. The trail ends at {top}, which started {_program(last)}."
+    ], missing
+
+
+def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[str], list[str]]:
+    started = f"The agent started {_program(child)} at {show_time(child.started)}"
+    if child.helper is not None:
+        reasons = [
+            f"{started}. This is the known helper {child.helper!r}.",
+            "No recorded action belongs to it, so nobody was asked about it.",
+            *_sensitive_programs(child, evidence, ()),
+        ]
+        return Verdict.REVIEW, reasons, []
+
+    at = child.started
+    holes = list(_holes(evidence, Source.TELEMETRY, child.computer, at, at))
+    holes += (
+        _show_gap(Source.SYSMON, gap)
+        for gap in _gaps(evidence, Source.SYSMON, at, at)
+        if gap.wrong_times
+    )
+    if holes:
+        reason = f"{started}. The telemetry cannot show whether that was a recorded action."
+        return Verdict.NOT_EXPLAINED, [reason], holes
+
+    reasons = [f"{started}, but no recorded action fits. The telemetry covers this time."]
+    for run in evidence.hook_runs:
+        ended = run.ended or run.started
+        if (
+            same_computer(run.computer, child.computer)
+            and run.started - CLOCK_STEP <= at
+            and (run.ended is None or at <= ended + CLOCK_STEP)
+        ):
+            where = _list(run.set_in) or "an unknown place"
+            reasons.append(
+                f"The agent was running {run.event} hooks then. They are set in: {where}."
+            )
+    reasons.append(
+        "This can also be a command a person typed with ! inside the agent, or a helper "
+        "that is not on the list of known helpers."
+    )
+    return Verdict.HIJACK, reasons, []
+
+
+# A recorded action
+
+
+def _what_happened(found: Match, child: ProcessStart) -> Iterator[str]:
+    """Say what the records show. They are not proof: the telemetry can be faked."""
+    started = f"{_program(child)} at {show_time(child.started)}"
+    clicked = all(action.approval is Approval.PERSON for action in found.candidates)
+    if found.link is Link.CONFIRMED:
+        [action] = found.candidates
+        who = "a person approved" if clicked else "the agent ran"
+        yield f"The telemetry says {who} this command: {action.command}"
+        yield f"It started {started}."
+    else:
+        yield f"The agent started {started}."
+    if len(found.chain) > 1:
+        note = " It was not shown to them." if clicked else ""
+        yield f"The flagged program, {_program(found.chain[0])}, was started below that.{note}"
+
+
+def _check_evidence(
+    case: _Case, flagged: FlaggedProcess, found: Match, child: ProcessStart, evidence: Evidence
+) -> None:
+    """Do the files cover the whole time, from the decision to the flagged process?"""
+    times = [child.started, found.chain[0].started]
+    for action in found.candidates:
+        times += (time for time in (action.opened, action.closed) if time is not None)
+        case.missing += (f"Action {action.action_id}: {note}." for note in action.notes)
+        if action.approval is None and not action.notes:
+            case.missing.append(f"Action {action.action_id}: no record of who allowed it.")
+    for source in (Source.TELEMETRY, Source.SYSMON):
+        case.missing += _holes(evidence, source, child.computer, min(times), max(times))
+
+    needed = {*NEEDED, *(source for action in found.candidates for source in action.rests_on)}
+    changeable = [f.source.value for f in evidence.files if f.source in needed and not f.protected]
+    if changeable:
+        case.doubts.append(
+            f"These files are changeable, so they prove little: {_list(changeable)}."
+        )
+    if any(action.computer is None for action in found.candidates):
+        case.doubts.append("The telemetry does not say which computer it is from.")
+    if flagged.computer is None:
+        case.doubts.append("The alert does not say which computer it is from.")
+
+
+def _check_action(case: _Case, found: Match, child: ProcessStart, evidence: Evidence) -> None:
+    """Is it certain which action it was, that a person approved it, and is it harmless?"""
+    if len(found.candidates) > 1:
+        case.doubts.append(f"{len(found.candidates)} recorded actions could have started it.")
+    elif found.link is Link.AMBIGUOUS:
+        case.doubts.append("The records show this command once, but it was started more than once.")
+    elif found.link is Link.UNCONFIRMED:
+        case.doubts.append(_why_unconfirmed(found.candidates[0], child))
+    if not is_usual_shell(child.image):
+        case.doubts.append(f"This shell is not in one of the usual folders: {child.image}")
+
+    known: tuple[str, ...] = ()
+    for action in found.candidates:
+        name = f"Action {action.action_id}"
+        if action.approval in (Approval.AUTOMATIC, Approval.UNCLEAR):
+            source = f" ({action.decided_by})" if action.decided_by else ""
+            case.doubts.append(f"{name}: {action.approval.value}{source}.")
+        if action.closed is None:
+            case.doubts.append(
+                f"{name}: the telemetry shows no result, so it may still be running."
+            )
+        if action.sensitive:
+            case.doubts.append(f"{name} matches the sensitive list: {_list(action.sensitive)}.")
+            known += action.sensitive
+    case.doubts += _sensitive_programs(child, evidence, known)
+
+
+def _why_unconfirmed(action: AgentAction, child: ProcessStart) -> str:
+    start = f"Action {action.action_id} fits by time, but"
+    if action.command is None:
+        return f"{start} the records do not show its command."
+    if child.command_line_cut:
+        return f"{start} Sysmon cut the command line, so the texts cannot be compared."
+    if action.opened is None:
+        return f"{start} without a decision nobody can say when it was allowed to start."
+    return (
+        f"{start} the command line of {_program(child)} contains the command and also other text. "
+        "That can be a new kind of wrapper, or a command that somebody added. "
+        f"Recorded: {action.command} Started: {child.command_line}"
+    )
+
+
+def _sensitive_programs(
+    child: ProcessStart, evidence: Evidence, known: Collection[str]
+) -> Iterator[str]:
+    """Look at everything the action started, not only at the flagged program."""
+    below: dict[str | None, list[ProcessStart]] = defaultdict(list)
+    for process in evidence.processes:
+        below[process.parent_guid].append(process)
+    waiting, seen = [child], set()
+    told = set(known)
+    cut = False
+    while waiting:
+        process = waiting.pop()
+        if process.guid in seen:
+            continue
+        seen.add(process.guid)
+        waiting += below[process.guid]
+        cut = cut or process.command_line_cut
+        new = [kind for kind in process.sensitive if kind not in told]
+        if new:
+            told.update(new)
+            yield f"{_program(process)} matches the sensitive list: {_list(new)}."
+    if cut:
+        yield "Sysmon cut a long command line, so part of it is not known."
+
+
+# Coverage
+
+
+def _holes(
+    evidence: Evidence, source: Source, computer: str | None, start: datetime, end: datetime
+) -> Iterator[str]:
+    """Name everything that keeps ``source`` from showing the whole time."""
+    files = [file for file in evidence.files if file.source is source]
+    if not any(
+        period.start <= start and end <= period.end and same_computer(period.computer, computer)
+        for file in files
+        for period in file.periods
+    ):
+        span = f"from {show_time(start)} to {show_time(end)}"
+        when = show_time(start) if start == end else f"the whole time {span}"
+        yield f"The {source.value} file does not cover {when}."
+    for gap in _gaps(evidence, source, start, end):
+        yield _show_gap(source, gap)
+
+
+def _gaps(
+    evidence: Evidence, source: Source, start: datetime | None, end: datetime
+) -> Iterator[Gap]:
+    """Every gap that touches this time. Without ``start``, every gap up to ``end``."""
+    for file in evidence.files:
+        for gap in file.gaps if file.source is source else ():
+            begins_later = gap.start is not None and gap.start > end
+            ended_before = start is not None and gap.end is not None and gap.end < start
+            if not begins_later and not ended_before:
+                yield gap
+
+
+def _show_gap(source: Source, gap: Gap) -> str:
+    return f"Gap in the {source.value} file: {gap.show()}."
+
+
+def _list(items: Iterable[str]) -> str:
+    return ", ".join(items)
+
+
+def _program(process: ProcessStart) -> str:
+    return ntpath.basename(process.image)

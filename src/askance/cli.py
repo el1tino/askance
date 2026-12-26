@@ -6,14 +6,13 @@ import ntpath
 import sys
 import unicodedata
 from collections.abc import Iterator, Sequence
-from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 
 from askance.importers import ImportProblem, read_evidence
 from askance.importers.common import count
 from askance.matching import Link, Match, match
-from askance.records import NEEDED, Evidence, Source, SourceFile
+from askance.records import NEEDED, Evidence, Source, SourceFile, show_time
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -75,7 +74,7 @@ def _report(evidence: Evidence, agent: str) -> Iterator[str]:
         yield f"\nAlert {_safe(alert.alert_id)}: {_safe(alert.title)}"
         yield from (f"  Note: {_safe(note)}" for note in alert.notes)
         for flagged in alert.processes:
-            yield f"  Flagged process {flagged.pid}, started {_time(flagged.started)}"
+            yield f"  Flagged process {flagged.pid}, started {show_time(flagged.started)}"
             found = match(flagged, evidence.processes, evidence.actions, {agent})
             if found.link is Link.NO_ACTION and Source.TELEMETRY in evidence.missing:
                 yield "  Link: cannot be checked without telemetry"
@@ -88,13 +87,10 @@ def _file(file: SourceFile) -> Iterator[str]:
     mark = "protected" if file.protected else "changeable"
     first = min((period.start for period in file.periods), default=None)
     last = max((period.end for period in file.periods), default=None)
-    covered = f", {_time(first)} to {_time(last)}" if first and last else ""
+    covered = f", {show_time(first)} to {show_time(last)}" if first and last else ""
     yield f"  {file.source.value:<10} {mark}, {count(file.records, 'record')}{covered}"
     for gap in file.gaps:
-        start = f"from {_time(gap.start)} " if gap.start else ""
-        end = f"until {_time(gap.end)}" if gap.end else ""
-        where = f" ({(start + end).strip()})" if start or end else ""
-        yield f"  {'':<10} GAP: {gap.reason}{where}"
+        yield f"  {'':<10} GAP: {gap.show()}"
 
 
 def _link(found: Match) -> Iterator[str]:
@@ -108,10 +104,6 @@ def _link(found: Match) -> Iterator[str]:
         command = _safe(action.command) if action.command is not None else "command not known"
         yield f"  Link: {found.link.value}: {_safe(action.action_id)}: {command}"
         yield from (f"  Note: {_safe(note)}" for note in action.notes)
-
-
-def _time(time: datetime) -> str:
-    return time.isoformat(sep=" ", timespec="milliseconds").replace("+00:00", " UTC")
 
 
 def _safe(text: str | None) -> str:

@@ -47,7 +47,7 @@ def match(
         for process in by_guid.values()
         if process.pid == flagged.pid
         and abs(process.started - flagged.started) <= START_TOLERANCE
-        and _same_computer(process.computer, flagged.computer)
+        and same_computer(process.computer, flagged.computer)
     ]
     if len(found) != 1:
         return Match(Link.NOT_RECORDED)
@@ -69,8 +69,9 @@ def match(
     elif _fit(candidates[0], child) is Text.UNKNOWN:
         link = Link.UNCONFIRMED
     elif any(
-        other.parent_guid == child.parent_guid
+        ntpath.basename(other.parent_image).lower() in agent_names  # Of any agent program.
         and other.guid != child.guid
+        and same_computer(other.computer, child.computer)
         and _fit(candidates[0], other) is Text.SAME
         for other in by_guid.values()
     ):
@@ -82,7 +83,7 @@ def match(
 
 def _fit(action: AgentAction, child: ProcessStart) -> Text:
     """Compare time first, then text. Outside the action's window nothing fits."""
-    if not _same_computer(action.computer, child.computer):
+    if not same_computer(action.computer, child.computer):
         return Text.DIFFERENT
     if action.opened is not None and child.started < action.opened - CLOCK_STEP:
         return Text.DIFFERENT
@@ -96,7 +97,7 @@ def _fit(action: AgentAction, child: ProcessStart) -> Text:
     return text
 
 
-def _same_computer(one: str | None, other: str | None) -> bool:
+def same_computer(one: str | None, other: str | None) -> bool:
     """Compare short names. A source that does not name the computer rules nothing out."""
     if not one or not other:
         return True

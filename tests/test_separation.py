@@ -6,8 +6,11 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).parents[1] / "src" / "askance"
-CORE = {"records", "commands", "matching"}
-ALLOWED = set("base64 binascii collections.abc dataclasses datetime enum ntpath re".split())
+CORE = {"records", "commands", "matching", "sensitive", "verdict"}
+ALLOWED = set(
+    "base64 binascii collections collections.abc dataclasses datetime enum "
+    "ntpath re unicodedata".split()
+)
 
 
 def imports(source: str) -> set[str]:

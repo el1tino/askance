@@ -9,6 +9,8 @@ The import runs this before secrets are removed, because a placeholder could hid
 import base64
 import binascii
 import re
+import unicodedata
+from collections.abc import Iterable
 
 CREDENTIALS = "credential store"
 BROWSER = "saved browser data"
@@ -98,6 +100,7 @@ _PLACES = {
         r"[\"']\s*\+\s*[\"']",
         r"\{0\}.*[\"']\s*-f\s",
         r"\$\{?IFS\b",
+        r"[ \t]{60}|(?:\r?\n[ \t]*){8}",  # Pushes the rest off the screen.
     ),
 }
 _LIST = {
@@ -105,6 +108,14 @@ _LIST = {
     for kind, places in _PLACES.items()
 }
 _ENCODED = re.compile(r"\s-e[a-z]*\s+[\"']?([A-Za-z0-9+/]{8,}=*)", re.IGNORECASE)
+# How Defender names the same places: attack categories and MITRE ATT&CK techniques.
+_CATEGORIES = {"credentialaccess": CREDENTIALS, "persistence": PERSISTENCE}
+_TECHNIQUES = {
+    BROWSER: ("T1539", "T1555.003", "T1185"),
+    CREDENTIALS: ("T1003", "T1552", "T1555", "T1558"),
+    PERSISTENCE: ("T1037", "T1053", "T1543", "T1546", "T1547", "T1176"),
+    PROTECTION: ("T1562", "T1070.001"),
+}
 _QUOTING = re.compile(r"[\"'^`]|\\(?= )")
 
 
@@ -116,4 +127,26 @@ def find(text: str) -> tuple[str, ...]:
             texts.append(base64.b64decode(encoded, validate=True).decode("utf-16-le"))
         except (binascii.Error, UnicodeDecodeError):
             continue
-    return tuple(kind for kind, known in _LIST.items() if any(map(known.search, texts)))
+    found = {kind for kind, known in _LIST.items() if any(map(known.search, texts))}
+    if any(unicodedata.category(char) in {"Cc", "Cf"} and char not in "\t\r\n" for char in text):
+        found.add(UNREADABLE)
+    return _in_order(found)
+
+
+def find_in_alert(
+    title: str, categories: Iterable[str], techniques: Iterable[str]
+) -> tuple[str, ...]:
+    """Name every kind of sensitive place that Defender itself reports."""
+    found = set(find(title))
+    for category in categories:
+        name = category.replace(" ", "").lower()
+        found |= {_CATEGORIES[name]} if name in _CATEGORIES else set()
+    for technique in techniques:
+        found |= {
+            kind for kind, known in _TECHNIQUES.items() if technique.upper().startswith(known)
+        }
+    return _in_order(found)
+
+
+def _in_order(found: set[str]) -> tuple[str, ...]:
+    return tuple(kind for kind in _LIST if kind in found)

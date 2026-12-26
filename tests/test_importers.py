@@ -129,7 +129,7 @@ def test_a_clock_that_was_set_back_is_a_gap(save: Save) -> None:
     # The record numbers go up while the time goes down.
     times = [(1, 0), (2, 90), (3, 60), (4, 75), (5, 100)]
     text = sysmon_file(*(sysmon_event(record, seconds) for record, seconds in times))
-    assert read_sysmon(save(text)).gaps == (Gap(at(60), at(90), "the clock was set back"),)
+    assert read_sysmon(save(text)).gaps == (Gap(at(60), at(90), "the clock was set back", True),)
 
 
 def test_records_written_slightly_out_of_order_are_no_clock_change(save: Save) -> None:
@@ -458,7 +458,7 @@ def test_every_agent_program_covers_its_own_time(save: Save) -> None:
 def test_a_clock_that_was_set_back_shows_in_the_event_numbers(save: Save) -> None:
     events = [any_event(0, 0), any_event(1, 60), any_event(2, 30), any_event(3, 90)]
     reading = read_telemetry(save(telemetry_line(*events)))
-    assert reading.gaps == (Gap(at(30), at(60), "the clock was set back"),)
+    assert reading.gaps == (Gap(at(30), at(60), "the clock was set back", True),)
 
 
 ASKED = {"query_source": "repl_main_thread"}
@@ -873,3 +873,38 @@ def test_reads_the_list_of_helpers(save: Save) -> None:
 def test_a_bad_list_of_helpers_is_refused(save: Save, text: str) -> None:
     with pytest.raises(ImportProblem, match="helpers"):
         read_helpers(save(text, "helpers.toml"))
+
+
+def test_an_action_with_two_approvals_contradicts_itself(save: Save) -> None:
+    text = telemetry_line(decision(0, 0), result(1, 1), decision(2, 60), result(3, 61))
+    [action] = read_telemetry(save(text)).records
+    assert action.approval is None
+    assert "there is more than one decision or result for this action" in action.notes
+
+
+def test_an_action_on_two_computers_contradicts_itself(save: Save) -> None:
+    lines = [
+        telemetry_line(decision(0, 0), **{"host.name": "DEV-PC"}),
+        telemetry_line(result(1, 1), **{"host.name": "OTHER-PC"}),
+    ]
+    [action] = read_telemetry(save("\n".join(lines))).records
+    assert "the events of this action name different computers" in action.notes
+
+
+def test_the_alert_says_what_kind_of_place_was_touched(
+    files: dict[Source, Path], save: Save
+) -> None:
+    text = json.dumps(alert(process_evidence(), categories=["Persistence"]))
+    files[Source.ALERT] = save(text, "alert")
+    [found] = read_evidence(files).alerts
+    assert found.sensitive == (PERSISTENCE,)
+
+
+@pytest.mark.parametrize("wrong", [5, "Persistence", [5], None, {}])
+def test_unusual_alert_categories_do_not_break_the_import(
+    files: dict[Source, Path], save: Save, wrong: Any
+) -> None:
+    files[Source.ALERT] = save(
+        json.dumps(alert(process_evidence(), categories=wrong, mitreTechniques=wrong)), "alert"
+    )
+    assert len(read_evidence(files).alerts) == 1

@@ -93,13 +93,15 @@ class Scene:
     flagged: list[tuple[Program, dict[str, Any]]] = field(default_factory=list)
     sysmon_stops: list[tuple[float, float]] = field(default_factory=list)
     clock_changes: list[tuple[float, float]] = field(default_factory=list)  # (when, seconds back)
+    alert_details: dict[str, Any] = field(default_factory=dict)
     log_begins: float = 0
     log_ends: float = HOUR
 
     def __post_init__(self) -> None:
         self.desktop = Program(-HOUR, EXPLORER, "explorer.exe", None, self.computer, "{desktop}", 4)
-        self.start(SVCHOST, "svchost.exe -k netsvcs", at=0)
-        self.start(SVCHOST, "svchost.exe -k netsvcs", at=HOUR)
+        # A real PC starts something all the time, and Sysmon records all of it.
+        for at in range(0, int(HOUR) + 1, 30):
+            self.start(SVCHOST, "svchost.exe -k netsvcs", at=at)
 
     # What happens
 
@@ -179,7 +181,7 @@ class Scene:
             "severity": "medium",
             "createdDateTime": self._stamp(HOUR),
             "evidence": evidence,
-        }
+        } | self.alert_details
         return json.dumps(alert, indent=2)
 
     def _sysmon(self) -> str:
@@ -343,7 +345,9 @@ class Agent:
             tool_parameters=json.dumps({"full_command": command}),
         )
 
-    def shell(self, command: str, at: float, *, tool: str = "Bash", extra: str = "") -> Program:
+    def shell(
+        self, command: str, at: float, *, tool: str = "Bash", extra: str = "", image: str = ""
+    ) -> Program:
         """The shell as Claude Code starts it. ``extra`` is put in front of the command."""
         if tool == "PowerShell":
             line = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]
@@ -354,7 +358,7 @@ class Agent:
                 f"source {snapshot} 2>/dev/null || true && {extra}"
                 f"eval '{quoted}' && pwd -P >| /tmp/claude-1a2b-cwd"
             )
-            line = [BASH, "-c", script]
+            line = [image or BASH, "-c", script]
         return self.scene.start(
             line[0], subprocess.list2cmdline(line), at=at, parent=self.process
         )  # fmt: skip

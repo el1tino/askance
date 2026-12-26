@@ -123,6 +123,15 @@ def test_two_shells_for_one_action_are_ambiguous() -> None:
     assert result.link is Link.AMBIGUOUS
 
 
+def test_the_same_command_from_a_second_agent_program_is_a_rival() -> None:
+    # The telemetry does not say which agent program ran the action.
+    other = process("other", 5, None, image=AGENT, line="claude")
+    copy = process("copy", 13, other, image=BASH, line=shell_line("npm test"))
+    for flagged in (shell, copy):
+        result = find(flagged, [agent, shell, other, copy], [action("a", 9, 20)])
+        assert result.link is Link.AMBIGUOUS
+
+
 def test_a_later_shell_for_a_later_action_is_no_rival() -> None:
     second = process("second", 31, agent, image=BASH, line=shell_line("npm test"))
     actions = [action("a", 9, 20), action("b", 30, 40)]

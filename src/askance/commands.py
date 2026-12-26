@@ -27,6 +27,12 @@ _BASH_SCRIPT = re.compile(
     r"""eval '(?P<command>(?:[^']|'"'"')*)' && """
     rf"pwd -P >\| {_PATH}"
 )
+_USUAL_SHELL = re.compile(
+    r"C:\\(?:Program Files(?: \(x86\))?\\(?:Git|PowerShell|WindowsApps)"
+    r"|Windows\\(?:System32|SysWOW64)\\WindowsPowerShell)"
+    r"\\(?!.*\.\.)[^/:]*\\?(?:bash|powershell|pwsh)\.exe",
+    re.IGNORECASE,
+)
 _QUOTE_IN_BASH = "'\"'\"'"
 _POWERSHELL_SWITCHES = {"-noprofile", "-noninteractive", "-nologo"}
 
@@ -48,6 +54,15 @@ def compare(recorded: str | None, image: str, command_line: str) -> Text:
         if whole_words.search(text) or whole_words.search(text.replace(_QUOTE_IN_BASH, "'")):
             return Text.UNKNOWN
     return Text.DIFFERENT
+
+
+def is_usual_shell(image: str) -> bool:
+    """Is this shell in a folder that only an administrator can change?
+
+    The agent looks for a shell by name. One planted elsewhere could do anything with an
+    approved command.
+    """
+    return _USUAL_SHELL.fullmatch(image) is not None
 
 
 def split_command_line(line: str) -> list[str]:
