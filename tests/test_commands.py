@@ -153,6 +153,7 @@ def test_without_a_recorded_command_nothing_can_be_compared(recorded: str | None
         (r"C:\Program Files\PowerShell\7\pwsh.exe", True),
         (r"C:\Windows\System32\bash.exe", False),  # Runs Linux programs. Sysmon misses them.
         (r"C:\Windows\Temp\bash.exe", False),
+        (r"C:\Program Files\Git\bin\not-bash.exe", False),
         (r"C:\Program Files\..\repo\bash.exe", False),
         (r"C:\repo\Program Files\Git\bin\bash.exe", False),
         (r"C:\Users\dev\AppData\Local\Programs\Git\bin\bash.exe", False),

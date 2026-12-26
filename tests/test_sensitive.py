@@ -1,6 +1,7 @@
 """The sensitive list. The texts only name places. Nothing here is ever run."""
 
 import base64
+from time import perf_counter
 
 import pytest
 
@@ -142,3 +143,14 @@ def test_looks_inside_encoded_commands() -> None:
 )
 def test_ordinary_work_is_not_sensitive(text: str) -> None:
     assert find(text) == ()
+
+
+def test_the_second_part_may_come_much_later() -> None:
+    assert find("schtasks " + "x " * 5000 + "/create") == (PERSISTENCE,)
+
+
+@pytest.mark.parametrize("part", ["kill ", "Set-Service ", "User Data\\", "{0}'", "base64 "])
+def test_a_hostile_text_does_not_stall_the_search(part: str) -> None:
+    begin = perf_counter()
+    find(part * (30_000 // len(part)))
+    assert perf_counter() - begin < 0.5

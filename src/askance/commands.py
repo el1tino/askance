@@ -30,7 +30,7 @@ _BASH_SCRIPT = re.compile(
 _USUAL_SHELL = re.compile(
     r"C:\\(?:Program Files(?: \(x86\))?\\(?:Git|PowerShell|WindowsApps)"
     r"|Windows\\(?:System32|SysWOW64)\\WindowsPowerShell)"
-    r"\\(?!.*\.\.)[^/:]*\\?(?:bash|powershell|pwsh)\.exe",
+    r"\\(?!.*\.\.)(?:[^/:\\]+\\)*(?:bash|powershell|pwsh)\.exe",
     re.IGNORECASE,
 )
 _QUOTE_IN_BASH = "'\"'\"'"
