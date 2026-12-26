@@ -136,7 +136,9 @@ its command line, the verdict is never Explained, and the page shows both.
 - If the alert says nothing about one of these, nothing is compared. A file with fewer details is
   not suspicious.
 
-Nobody here has tested which faked parents or command lines Defender really notices. **To test.**
+On a real Windows machine, 17 test programs reported their own parent and command line. All 17
+agreed with Sysmon, so ordinary programs do not look suspicious there. Nobody here has tested what
+Defender reports, or which faked parents it really notices. **To test.**
 
 ### Time
 

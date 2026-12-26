@@ -10,7 +10,9 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from check import Outcome, evaluate, read
+from check import AGENT_NAMES, Outcome, evaluate, read
+
+from askance.verdict import contradictions, judge
 
 CAPTURE = Path(__file__).parent / "data" / "sysmon-runner"
 OUTCOMES = evaluate(CAPTURE)
@@ -34,6 +36,20 @@ def test_the_whole_capture_was_read() -> None:
     evidence = read(CAPTURE)
     assert evidence.missing == ()
     assert [file.gaps for file in evidence.files] == [(), (), (), ()]
+
+
+def test_every_alert_was_compared_with_its_record_and_agrees() -> None:
+    """The flagged programs said themselves who started them and with which command line."""
+    evidence = read(CAPTURE)
+    found = [
+        finding
+        for alert in evidence.alerts
+        for finding in judge(alert, evidence, AGENT_NAMES).findings
+    ]
+    assert len(found) == 17
+    for finding in found:
+        assert finding.flagged.parent_pid and finding.flagged.command_line
+        assert list(contradictions(finding.flagged, finding.match.chain[0])) == []
 
 
 def test_the_check_notices_a_link_to_the_wrong_action(tmp_path: Path) -> None:

@@ -10,8 +10,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 664,
-          "processCreationDateTime": "2026-12-26T14:12:42.239006+00:00"
+          "processId": 6292,
+          "processCreationDateTime": "2026-12-26T18:59:27.164740+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py",
+          "parentProcessId": 2152,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -25,8 +31,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 6976,
-          "processCreationDateTime": "2026-12-26T14:12:43.3517826Z"
+          "processId": 2160,
+          "processCreationDateTime": "2026-12-26T18:59:28.2610188Z",
+          "processCommandLine": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -Command \"$p = Get-Process -Id $PID; $own = Get-CimInstance Win32_Process -Filter \\\"ProcessId=$PID\\\"; @{label=$env:ASKANCE_LABEL; pid=$PID; image=$p.Path; parent=$own.ParentProcessId; line=$own.CommandLine; started=$p.StartTime.ToUniversalTime().ToString('o')} | ConvertTo-Json | Set-Content \\\"$env:ASKANCE_OUT\\$env:ASKANCE_LABEL.json\\\"\"",
+          "parentProcessId": 9016,
+          "imageFile": {
+            "fileName": "powershell.exe",
+            "filePath": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+          }
         }
       ]
     },
@@ -40,8 +52,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 6524,
-          "processCreationDateTime": "2026-12-26T14:12:46.758519+00:00"
+          "processId": 6540,
+          "processCreationDateTime": "2026-12-26T18:59:31.415647+00:00",
+          "processCommandLine": "python  lab/matching/leaf.py",
+          "parentProcessId": 7528,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -55,8 +73,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 2064,
-          "processCreationDateTime": "2026-12-26T14:12:51.060565+00:00"
+          "processId": 1612,
+          "processCreationDateTime": "2026-12-26T18:59:35.644807+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py",
+          "parentProcessId": 2536,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -70,8 +94,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 2288,
-          "processCreationDateTime": "2026-12-26T14:12:48.017191+00:00"
+          "processId": 7820,
+          "processCreationDateTime": "2026-12-26T18:59:32.629703+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py first",
+          "parentProcessId": 8340,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -85,8 +115,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 8776,
-          "processCreationDateTime": "2026-12-26T14:12:48.169536+00:00"
+          "processId": 9176,
+          "processCreationDateTime": "2026-12-26T18:59:32.718100+00:00",
+          "processCommandLine": "\"C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe\" lab/matching/leaf.py second",
+          "parentProcessId": 6288,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -100,8 +136,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 3768,
-          "processCreationDateTime": "2026-12-26T14:12:49.294025+00:00"
+          "processId": 8684,
+          "processCreationDateTime": "2026-12-26T18:59:33.832938+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py",
+          "parentProcessId": 5960,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -115,8 +157,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 9000,
-          "processCreationDateTime": "2026-12-26T14:12:50.418047+00:00"
+          "processId": 1780,
+          "processCreationDateTime": "2026-12-26T18:59:34.941153+00:00",
+          "processCommandLine": "python  lab/matching/leaf.py",
+          "parentProcessId": 1728,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -130,8 +178,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 9156,
-          "processCreationDateTime": "2026-12-26T14:12:50.990085+00:00"
+          "processId": 2736,
+          "processCreationDateTime": "2026-12-26T18:59:35.502278+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py asked twice",
+          "parentProcessId": 1796,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -145,8 +199,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 7040,
-          "processCreationDateTime": "2026-12-26T14:12:52.102984+00:00"
+          "processId": 2644,
+          "processCreationDateTime": "2026-12-26T18:59:36.602960+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py \"it's dev \\\"one\\\"\"",
+          "parentProcessId": 2548,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -160,8 +220,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 4604,
-          "processCreationDateTime": "2026-12-26T14:12:53.223251+00:00"
+          "processId": 892,
+          "processCreationDateTime": "2026-12-26T18:59:37.702841+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py",
+          "parentProcessId": 3008,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -175,8 +241,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 2092,
-          "processCreationDateTime": "2026-12-26T14:12:53.723942+00:00"
+          "processId": 5272,
+          "processCreationDateTime": "2026-12-26T18:59:38.197499+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py short",
+          "parentProcessId": 3348,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -190,8 +262,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 8300,
-          "processCreationDateTime": "2026-12-26T14:12:57.847810+00:00"
+          "processId": 8084,
+          "processCreationDateTime": "2026-12-26T18:59:42.304355+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py",
+          "parentProcessId": 2160,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -205,8 +283,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 8964,
-          "processCreationDateTime": "2026-12-26T14:13:00.924108+00:00"
+          "processId": 8272,
+          "processCreationDateTime": "2026-12-26T18:59:45.367068+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py",
+          "parentProcessId": 4460,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -220,8 +304,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 6676,
-          "processCreationDateTime": "2026-12-26T14:13:05.173501+00:00"
+          "processId": 4696,
+          "processCreationDateTime": "2026-12-26T18:59:49.531506+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py",
+          "parentProcessId": 5484,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -235,8 +325,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 5372,
-          "processCreationDateTime": "2026-12-26T14:13:10.247287+00:00"
+          "processId": 1284,
+          "processCreationDateTime": "2026-12-26T18:59:54.612162+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py twin",
+          "parentProcessId": 1100,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     },
@@ -250,8 +346,14 @@
         },
         {
           "@odata.type": "#microsoft.graph.security.processEvidence",
-          "processId": 4432,
-          "processCreationDateTime": "2026-12-26T14:13:10.247297+00:00"
+          "processId": 1724,
+          "processCreationDateTime": "2026-12-26T18:59:54.612161+00:00",
+          "processCommandLine": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe lab/matching/leaf.py twin",
+          "parentProcessId": 8948,
+          "imageFile": {
+            "fileName": "python.exe",
+            "filePath": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64"
+          }
         }
       ]
     }
