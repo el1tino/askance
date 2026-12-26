@@ -50,7 +50,6 @@ def test_at_least_nine_of_ten_cases_are_right(given: dict[str, Judgement]) -> No
 KNOWN_MISSES = {
     # Too cautious or not cautious enough, but never a wrong Explained. See docs/VERDICTS.md.
     "The agent's own search program",
-    "Hides in a copy of the approved command",
     "Extra command in the wrapper",
     "Typed with ! in Claude Code",
     "Second agent without telemetry",

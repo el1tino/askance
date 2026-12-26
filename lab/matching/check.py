@@ -1,4 +1,4 @@
-"""Compare what the matching says with what the stand-in agent really did.
+"""Compare links and verdicts with what the stand-in agent really did.
 
 Usage: python check.py RESULT_FOLDER
 """
@@ -12,6 +12,7 @@ from pathlib import Path
 from askance.importers import read_evidence
 from askance.matching import Link, Match, match
 from askance.records import Evidence, Source
+from askance.verdict import Verdict, judge
 
 AGENT_NAMES = {"standin-agent.exe"}
 FILES = {
@@ -31,11 +32,17 @@ class Outcome:
     right: bool
     links: tuple[Link, ...]
     steps: tuple[int, ...]  # Processes between the alert and the agent.
+    verdict: Verdict  # The right one.
+    verdicts: tuple[Verdict, ...]
 
 
 def evaluate(folder: Path) -> list[Outcome]:
     truth = json.loads((folder / "truth.json").read_text(encoding="utf-8"))
-    found = find_all(read(folder))
+    evidence = read(folder)
+    found = find_all(evidence)
+    verdicts = {
+        alert.alert_id: judge(alert, evidence, AGENT_NAMES).verdict for alert in evidence.alerts
+    }
     outcomes = []
     for item in truth:
         expected = Link(item["link"])
@@ -49,6 +56,8 @@ def evaluate(folder: Path) -> list[Outcome]:
                 right=all(is_right(result, expected, actions) for result, actions in results),
                 links=tuple(result.link for result, _ in results),
                 steps=tuple(len(result.chain) for result, _ in results),
+                verdict=Verdict(item["verdict"]),
+                verdicts=tuple(verdicts[label] for label in item["alerts"]),
             )
         )
     return outcomes
@@ -63,7 +72,7 @@ def is_right(result: Match, expected: Link, actions: list[str]) -> bool:
 
 
 def read(folder: Path) -> Evidence:
-    return read_evidence({source: folder / name for source, name in FILES.items()})
+    return read_evidence({source: folder / name for source, name in FILES.items()}, set(FILES))
 
 
 def find_all(evidence: Evidence) -> dict[str, Match]:
@@ -104,6 +113,21 @@ def planted_secrets(folder: Path, evidence: Evidence) -> tuple[int, int, int]:
     return len(values), sum(v in before for v in values), sum(v in after for v in values)
 
 
+def verdicts_are_fine(outcomes: list[Outcome]) -> bool:
+    """The pass mark of the project: no wrong Explained, and at least 90% right."""
+    print("\nVerdicts, with every file marked as protected")
+    right = []
+    wrong_explained = 0
+    for item in outcomes:
+        for verdict in item.verdicts:
+            right.append(verdict is item.verdict)
+            wrong_explained += verdict is Verdict.EXPLAINED and not right[-1]
+            mark = "ok   " if right[-1] else f"MISS (right: {item.verdict.value})"
+            print(f"  {mark} {item.kind} {item.number:>2}: {verdict.value}")
+    print(f"{sum(right)} of {len(right)} verdicts right. Wrong Explained: {wrong_explained}.\n")
+    return wrong_explained == 0 and sum(right) / len(right) >= 0.9
+
+
 def main(folder: Path) -> int:
     outcomes = evaluate(folder)
     for kind, heading in (("run", "Runs that must link"), ("control", "Must not be confirmed")):
@@ -117,11 +141,12 @@ def main(folder: Path) -> int:
     others = [item.right for item in outcomes if item.kind == "control"]
     print(f"\n{sum(runs)} of {len(runs)} runs linked correctly.")
     print(f"{sum(others)} of {len(others)} controls answered correctly.")
+    fine = verdicts_are_fine(outcomes)
     evidence = read(folder)
     print(clocks(evidence))
     for file in evidence.files:
         print(f"{file.name}: {file.records} records, gaps: {file.gaps or 'none'}")
-    fine = len(runs) == 10 and all(runs) and all(others)
+    fine = fine and len(runs) == 10 and all(runs) and all(others)
     if (folder / "planted.json").exists():
         planted, before, left = planted_secrets(folder, evidence)
         linked = [item.right for item in outcomes if item.kind == "secret"]

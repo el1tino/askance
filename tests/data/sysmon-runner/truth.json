@@ -8,7 +8,8 @@
       "toolu_standin_01": [
         "toolu_standin_01"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
@@ -19,7 +20,8 @@
       "toolu_standin_02": [
         "toolu_standin_02"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
@@ -30,7 +32,8 @@
       "toolu_standin_03": [
         "toolu_standin_03"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
@@ -41,7 +44,8 @@
       "toolu_standin_04": [
         "toolu_standin_04"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
@@ -55,18 +59,20 @@
       "toolu_standin_06": [
         "toolu_standin_06"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
     "number": 6,
-    "title": "The same command as run 1, again",
+    "title": "The same command as run 1, allowed by a rule",
     "link": "confirmed",
     "alerts": {
       "toolu_standin_07": [
         "toolu_standin_07"
       ]
-    }
+    },
+    "verdict": "Agent action, needs review"
   },
   {
     "kind": "run",
@@ -77,7 +83,8 @@
       "toolu_standin_08": [
         "toolu_standin_08"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
@@ -88,7 +95,8 @@
       "toolu_standin_10": [
         "toolu_standin_10"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
@@ -99,7 +107,8 @@
       "toolu_standin_11": [
         "toolu_standin_11"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "run",
@@ -113,7 +122,8 @@
       "toolu_standin_13": [
         "toolu_standin_13"
       ]
-    }
+    },
+    "verdict": "Explained"
   },
   {
     "kind": "control",
@@ -122,18 +132,18 @@
     "link": "no action",
     "alerts": {
       "planted-hook": []
-    }
+    },
+    "verdict": "Possible hijack"
   },
   {
     "kind": "control",
     "number": 2,
     "title": "A planted hook hides inside a copy of the approved command",
-    "link": "unconfirmed",
+    "link": "no action",
     "alerts": {
-      "planted-copy": [
-        "toolu_standin_15"
-      ]
-    }
+      "planted-copy": []
+    },
+    "verdict": "Possible hijack"
   },
   {
     "kind": "control",
@@ -142,7 +152,8 @@
     "link": "no agent",
     "alerts": {
       "person": []
-    }
+    },
+    "verdict": "Not explained"
   },
   {
     "kind": "control",
@@ -156,6 +167,7 @@
       "toolu_standin_18": [
         "toolu_standin_18"
       ]
-    }
+    },
+    "verdict": "Agent action, needs review"
   }
 ]

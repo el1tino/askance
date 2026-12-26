@@ -25,6 +25,11 @@ def test_there_are_ten_runs_and_four_controls() -> None:
     assert Counter(outcome.kind for outcome in OUTCOMES) == {"run": 10, "control": 4}
 
 
+@pytest.mark.parametrize("outcome", OUTCOMES, ids=lambda item: f"{item.kind}-{item.number}")
+def test_the_verdict_is_right(outcome: Outcome) -> None:
+    assert set(outcome.verdicts) == {outcome.verdict}, outcome.title
+
+
 def test_the_whole_capture_was_read() -> None:
     evidence = read(CAPTURE)
     assert evidence.missing == ()

@@ -1,16 +1,14 @@
 name: Matching on real Sysmon logs
 
 # Runs a labelled stand-in agent on a throwaway Windows machine and checks the matching
-# against real Sysmon records. Uses no logins, keys or secrets.
+# and the verdicts against real Sysmon records. Uses no logins, keys or secrets.
 on:
   workflow_dispatch:
   push:
     paths:
       - .github/workflows/sysmon-matching.yml
       - lab/**
-      - src/askance/commands.py
-      - src/askance/matching.py
-      - src/askance/importers/**
+      - src/askance/**
 
 permissions:
   contents: read
@@ -58,9 +56,15 @@ jobs:
         run: |
           Compress-Archive "$env:RUNNER_TEMP\capture\*" "$env:RUNNER_TEMP\capture.zip"
           "CAPTURE " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\capture.zip"))
-      - name: Check the matching
+      - name: Check the matching and the verdicts
         shell: pwsh
         run: uv run --no-sync python lab/matching/check.py "$env:RUNNER_TEMP\capture"
+      - name: Show the verdicts on the cleaned capture
+        if: matrix.machine == 1
+        shell: pwsh
+        run: |
+          cd "$env:RUNNER_TEMP\capture"
+          uv run --no-sync --project "$env:GITHUB_WORKSPACE" askance verdict --alert alerts.json --telemetry telemetry.jsonl --sysmon sysmon.xml --hooks hooks.jsonl --agent standin-agent.exe --protected alert telemetry sysmon hooks
       # Prints only counts, times and gaps, nothing from the log itself.
       - name: Check that gaps in a real log are noticed
         shell: powershell

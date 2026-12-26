@@ -60,21 +60,32 @@ def match(
         chain.append(parent)
 
     child = chain[-1]
+    others = [  # Everything else that an agent program started on this computer.
+        process
+        for process in by_guid.values()
+        if ntpath.basename(process.parent_image).lower() in agent_names
+        and process.guid != child.guid
+        and same_computer(process.computer, child.computer)
+    ]
+
+    def has_other_shell(action: AgentAction) -> bool:
+        return any(_fit(action, other) is Text.SAME for other in others)
+
+    # One action starts one shell. If that shell is another process, then a text that only
+    # may be the same is not from this action.
     fitting = [(action, _fit(action, child)) for action in actions]
-    candidates = tuple(action for action, text in fitting if text is not Text.DIFFERENT)
+    candidates = tuple(
+        action
+        for action, text in fitting
+        if text is Text.SAME or (text is Text.UNKNOWN and not has_other_shell(action))
+    )
     if not candidates:
         link = Link.NO_ACTION
     elif len(candidates) > 1:
         link = Link.AMBIGUOUS
     elif _fit(candidates[0], child) is Text.UNKNOWN:
         link = Link.UNCONFIRMED
-    elif any(
-        ntpath.basename(other.parent_image).lower() in agent_names  # Of any agent program.
-        and other.guid != child.guid
-        and same_computer(other.computer, child.computer)
-        and _fit(candidates[0], other) is Text.SAME
-        for other in by_guid.values()
-    ):
+    elif has_other_shell(candidates[0]):
         link = Link.AMBIGUOUS
     else:
         link = Link.CONFIRMED

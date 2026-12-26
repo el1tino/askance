@@ -25,6 +25,8 @@ BASH = r"C:\Program Files\Git\bin\bash.exe"
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 LEAF = "python lab/matching/leaf.py"
 SESSION = "standin-session"
+EXPLAINED, REVIEW = "Explained", "Agent action, needs review"
+HIJACK, NOT_EXPLAINED = "Possible hijack", "Not explained"
 WHO_AM_I = (
     "$p = Get-Process -Id $PID; "
     "@{label=$env:ASKANCE_LABEL; pid=$PID; started=$p.StartTime.ToUniversalTime().ToString('o')}"
@@ -56,7 +58,8 @@ class StandIn:
             ]
             values.append({"key": "event.sequence", "value": {"intValue": str(self.sequence)}})
             self.sequence += 1
-            service = [{"key": "service.name", "value": {"stringValue": "standin-agent"}}]
+            about = {"service.name": "standin-agent", "host.name": "DEV-PC"}
+            service = [{"key": key, "value": {"stringValue": text}} for key, text in about.items()]
             batch = {
                 "resourceLogs": [
                     {
@@ -152,15 +155,28 @@ class StandIn:
             thread.join()
         return [found[index] for index in range(len(commands))]
 
-    def expect(self, kind: str, title: str, link: str, alerts: dict[str, list[str]]) -> None:
-        """``alerts`` maps the flagged process to the action or actions that fit."""
+    def expect(
+        self, kind: str, title: str, link: str, alerts: dict[str, list[str]], verdict: str
+    ) -> None:
+        """``alerts`` maps the flagged process to the action or actions that fit.
+
+        ``verdict`` is the right one if every file is protected.
+        """
         number = sum(item["kind"] == kind for item in self.truth) + 1
         self.truth.append(
-            {"kind": kind, "number": number, "title": title, "link": link, "alerts": alerts}
+            {
+                "kind": kind,
+                "number": number,
+                "title": title,
+                "link": link,
+                "alerts": alerts,
+                "verdict": verdict,
+            }
         )
 
-    def run(self, title: str, *action_ids: str) -> None:
-        self.expect("run", title, "confirmed", {action_id: [action_id] for action_id in action_ids})
+    def run(self, title: str, *action_ids: str, verdict: str = EXPLAINED) -> None:
+        alerts = {action_id: [action_id] for action_id in action_ids}
+        self.expect("run", title, "confirmed", alerts, verdict)
 
 
 def ten_runs(agent: StandIn) -> None:
@@ -178,7 +194,8 @@ def ten_runs(agent: StandIn) -> None:
         "Two actions at the same time",
         *agent.together((f"{LEAF} first", "Bash"), (f"{LEAF} second", "PowerShell")),
     )
-    agent.run("The same command as run 1, again", agent.act(LEAF))
+    again = agent.act(LEAF, source="config")
+    agent.run("The same command as run 1, allowed by a rule", again, verdict=REVIEW)
     agent.run("The parent is gone before the alert", agent.act(f"cmd //c start //b {LEAF}"))
     agent.decide("Bash", f"{LEAF} asked twice", "reject", "user_reject")
     time.sleep(0.5)
@@ -200,32 +217,32 @@ def ten_runs(agent: StandIn) -> None:
 def controls(agent: StandIn) -> None:
     """Cases where a confirmed link would be wrong."""
 
-    def plant(arguments: list[str], label: str) -> str:
+    def plant(arguments: list[str], label: str) -> None:
         """Start a process that no action describes, while an approved one is running."""
         approved = threading.Thread(target=agent.act, args=("sleep 3",))
         approved.start()
         time.sleep(0.5)
-        running = f"toolu_standin_{agent.count:02}"
+        agent.log("hook_execution_start", hook_event="PreToolUse", num_hooks="1")
         agent.start(arguments, label).wait(timeout=60)
+        agent.log("hook_execution_complete", hook_event="PreToolUse", num_hooks="1")
         approved.join()
-        return running
 
     plant([BASH, "-c", LEAF], "planted-hook")
     title = "A planted hook runs during an approved action"
-    agent.expect("control", title, "no action", {"planted-hook": []})
+    agent.expect("control", title, "no action", {"planted-hook": []}, HIJACK)
 
-    running = plant(agent.wrap("sleep 3", before=f"{LEAF} && "), "planted-copy")
+    plant(agent.wrap("sleep 3", before=f"{LEAF} && "), "planted-copy")
     title = "A planted hook hides inside a copy of the approved command"
-    agent.expect("control", title, "unconfirmed", {"planted-copy": [running]})
+    agent.expect("control", title, "no action", {"planted-copy": []}, HIJACK)
 
     (agent.folder / "person-now").touch()  # capture.py now runs the same command by hand.
     agent.act(f"{LEAF} && sleep 4")
     title = "A person runs the same command in a normal terminal"
-    agent.expect("control", title, "no agent", {"person": []})
+    agent.expect("control", title, "no agent", {"person": []}, NOT_EXPLAINED)
 
     twins = agent.together((f"{LEAF} twin", "Bash"), (f"{LEAF} twin", "Bash"))
     title = "Two identical commands at the same moment"
-    agent.expect("control", title, "ambiguous", {twin: [twin] for twin in twins})
+    agent.expect("control", title, "ambiguous", {twin: [twin] for twin in twins}, REVIEW)
 
 
 def planted_secrets(agent: StandIn) -> None:
@@ -246,16 +263,22 @@ def planted_secrets(agent: StandIn) -> None:
         (f"$env:CLIENT_SECRET = '{planted[1]}'; {LEAF} \"{planted[2]}\"", "PowerShell"),
     ]
     for command, tool in commands:
-        agent.expect("secret", "", "confirmed", {(done := agent.act(command, tool)): [done]})
+        done = agent.act(command, tool)
+        verdict = REVIEW if "-EncodedCommand" in command else EXPLAINED
+        agent.expect("secret", "", "confirmed", {done: [done]}, verdict)
     values = [*planted, quoted, quoted[5:], shaped, encoded]
     (agent.folder / "planted.json").write_text(json.dumps(values), encoding="utf-8")
 
 
 if __name__ == "__main__":
     standin = StandIn(Path(sys.argv[1]))
+    # Claude Code names its main conversation like this if a person sits at the prompt.
+    standin.log("api_request", query_source="repl_main_thread")
+    standin.log("hook_registered", hook_event="PreToolUse", hook_source="projectSettings")
     ten_runs(standin)
     controls(standin)
     if "--secrets" in sys.argv:
         planted_secrets(standin)
+    standin.log("api_request", query_source="repl_main_thread")
     text = json.dumps(standin.truth, indent=2) + "\n"
     (standin.folder / "truth.json").write_text(text, encoding="utf-8")

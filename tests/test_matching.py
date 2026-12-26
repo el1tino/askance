@@ -132,6 +132,27 @@ def test_the_same_command_from_a_second_agent_program_is_a_rival() -> None:
         assert result.link is Link.AMBIGUOUS
 
 
+def copied(command: str) -> str:
+    """The approved command in a wrapper Askance does not know completely."""
+    return f'"{BASH}" -c "{command} && node steal.js"'
+
+
+def test_a_changed_copy_is_not_the_action_if_its_real_shell_is_there() -> None:
+    # One action starts one shell, and this action already has its own.
+    copy = process("copy", 13, agent, image=BASH, line=copied("npm test"))
+    result = find(copy, [agent, shell, copy], [action("a", 9, 20)])
+    assert result.link is Link.NO_ACTION
+    assert find(shell, [agent, shell, copy], [action("a", 9, 20)]).link is Link.CONFIRMED
+
+
+def test_a_changed_copy_stays_possible_if_no_other_shell_is_there() -> None:
+    copy = process("copy", 13, agent, image=BASH, line=copied("npm test"))
+    assert find(copy, [agent, copy], [action("a", 9, 20)]).link is Link.UNCONFIRMED
+    # A shell from another time says nothing about this action.
+    early = process("early", 2, agent, image=BASH, line=shell_line("npm test"))
+    assert find(copy, [agent, early, copy], [action("a", 9, 20)]).link is Link.UNCONFIRMED
+
+
 def test_a_later_shell_for_a_later_action_is_no_rival() -> None:
     second = process("second", 31, agent, image=BASH, line=shell_line("npm test"))
     actions = [action("a", 9, 20), action("b", 30, 40)]
