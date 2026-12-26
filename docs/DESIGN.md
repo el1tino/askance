@@ -1,9 +1,8 @@
 # Design
 
-This describes what Askance is meant to become. Only the project setup exists today.
+This describes what Askance is meant to become. The README says what works today.
 Product facts were checked against official documentation on 26 December 2026. Facts
-marked **to test** come from documentation or reasoning and have not been seen in our
-lab yet.
+marked **to test** have not been seen on a real developer machine.
 
 ## The problem
 
@@ -11,33 +10,64 @@ AI coding agents run commands that look like an attacker's, so they set off secu
 rules written for people. Attackers can also hide behind an agent, for example with a
 start-up hook planted in a repository. The analyst sees the same alert in both cases.
 
-Askance compares the alert with its own record of what the agent did and answers two
-separate questions:
+Askance compares the alert with records of what the agent did and answers two separate
+questions:
 
 1. **Who did it?** Did this process come from the agent?
 2. **Was it expected?** Did a person approve this exact action?
+
+## Version one
+
+Version one reads exported files and gives a verdict. It installs nothing on the
+developer's PC, collects nothing live and connects to no other service.
+
+| File | Needed for Explained | What it gives | Weakness |
+|---|---|---|---|
+| Defender alert | Yes | What was flagged | Shows the process and its direct parent only |
+| Claude Code telemetry | Yes | Each action, and who or what decided | Sent from the user's account, so it can be faked |
+| Sysmon process events | Yes | Every process start and end, with parents | Knows nothing about agents or approvals |
+| Claude Code hook records | No | The full command of each action | Sent from the user's account, so they can be faked |
+
+### Protected and changeable files
+
+Every file is marked when it is handed to Askance:
+
+- **Protected:** exported from a separate log system, out of reach of the developer's PC.
+- **Changeable:** copied from the developer's PC. This is the default.
+
+Someone who controls the PC could edit a changeable file to make an attack look
+approved. So if a needed file is changeable or missing, the verdict is never Explained:
+
+- Needed file **missing**: Not explained.
+- Needed file **changeable**, and everything else fits: Agent action, needs review.
+
+The mark is a statement by the person who exported the file. Askance cannot check it.
+It also only says that the file was not changed afterwards, not that every event in it
+was true when it was sent.
 
 ## The four verdicts
 
 | Verdict | When |
 |---|---|
-| **Explained** | The process leads back to the agent, it matches a recorded action, a person approved that exact action, it is not on the sensitive list, and the record is complete |
-| **Agent action, needs review** | It matches a recorded action, but the action was allowed automatically or is on the sensitive list |
-| **Possible hijack** | The process leads back to the agent and the recorder was working, but no recorded action matches and it is not a known helper process |
+| **Explained** | The process leads back to the agent, it matches a recorded action, a person approved that exact action, it is not on the sensitive list, the record is complete, and every needed file is protected |
+| **Agent action, needs review** | It matches a recorded action, but the action was allowed automatically, is on the sensitive list, or rests on a changeable file |
+| **Possible hijack** | The process leads back to the agent and telemetry covers that time, but no recorded action matches and it is not a known helper process |
 | **Not explained** | There is no link to the agent, or the evidence is missing or incomplete. The verdict always says which |
 
 Rules:
 
 1. Not explained is the default. Every other verdict has to be proven.
 2. If several actions could match, the most cautious verdict wins.
-3. If the recorder was silent around the alert, the verdict is never Explained.
+3. If a file has a gap around the alert, or does not cover that time, the verdict is
+   never Explained.
 4. An approval counts only if a person approved that specific action. Saved rules,
    session-wide permissions and automatic modes count as automatic.
-5. The sensitive list starts with credential stores, saved browser data, start-up and
+5. If a needed file is changeable or missing, the verdict is never Explained.
+6. The sensitive list starts with credential stores, saved browser data, start-up and
    persistence locations, and switching off security tools.
-6. Verdicts come from fixed rules. No AI model decides or changes one.
-7. Askance never closes, changes or hides an alert.
-8. Every verdict shows its reasons, its evidence and what is missing.
+7. Verdicts come from fixed rules. No AI model decides or changes one.
+8. Askance never closes, changes or hides an alert.
+9. Every verdict shows its reasons, its evidence and what is missing.
 
 ## Matching an alert to an action
 
@@ -45,35 +75,41 @@ Rules:
 2. Find that process in the Sysmon records, using process ID and start time together.
 3. Walk up the parents by Sysmon's process GUID, because Windows reuses process IDs.
 4. If the chain reaches Claude Code, take the agent's **direct child** in the chain.
-5. Match that child to a recorded action by time (see below). The command text is
-   supporting evidence only, because agents wrap commands in a shell.
+5. Match that child to a recorded action by time **and** command text.
 6. If nothing matches, check the known helpers: Claude Code's own helper processes,
    approved MCP servers and administrator hooks. A hook from a project folder is not
    a known helper.
 
-### Which time to match on
+### Time
 
 The "before" hook runs before the permission prompt, not when the command starts. If a
-person thinks for two minutes before clicking yes, that hook is two minutes early.
-
-Askance therefore uses a window for each action:
+person thinks for two minutes before clicking yes, that hook is two minutes early. So
+each action gets a window:
 
 - **Opens** at the permission decision in the telemetry.
-- **Closes** at the result event. A background or unfinished action stays open.
+- **Closes** at the result event. An unfinished action stays open.
 
-The direct child must start inside that window. If two actions have overlapping
-windows and the command text cannot separate them, rule 2 applies.
+The direct child must start inside that window.
 
-## Where the evidence comes from
+### Command text
 
-| Source | What it gives | Weakness |
-|---|---|---|
-| Hooks before and after each action | The action, its ID and its result | Sent from the user's account, so it can be faked |
-| Claude Code telemetry | Who or what decided, joined on the same action ID | Same account. Sent in batches, every 5 seconds by default |
-| Sysmon | Every process start and end, with parents | Does not know about agents or approvals |
-| Defender alert | What was flagged | Shows the process and its direct parent only |
+Time alone is not enough. A planted hook can start a process while an approved action is
+running, and it would fall inside that action's window. Text alone is not enough either,
+because the same command can run twice.
 
-### Reading the approval
+Claude Code wraps each command in a shell. Askance unwraps it and compares it with the
+recorded command:
+
+- **Same text:** the link is confirmed.
+- **Different text:** not this action.
+- **Cannot be compared**, because the record has no command or it cannot be unwrapped:
+  the link is unconfirmed. It can support Agent action, needs review, but never Explained.
+
+Telemetry contains the full Bash command only when `OTEL_LOG_TOOL_DETAILS=1` is set. The
+documentation lists no such field for the PowerShell tool, so those actions may need hook
+records. **To test.**
+
+### Approval
 
 Telemetry gives each decision a source:
 
@@ -83,7 +119,7 @@ Telemetry gives each decision a source:
 | `user_permanent` | A person clicked "yes, and don't ask again" | A person approved this action |
 | `config` | A rule, mode or earlier session-wide yes decided | Automatic |
 | `hook` | A hook decided | Automatic |
-| missing | No decision was received | Evidence incomplete |
+| missing | No decision in the file | Evidence incomplete |
 
 The click counts only for the action it was made on. Later actions covered by the same
 saved rule or session-wide yes should arrive as `config`. **To test.**
@@ -100,98 +136,112 @@ non-interactive mode (`claude -p`) there is no prompt and the hook simply runs.
 
 ## Keeping data sources separate
 
-The first versions read made-up data from files. Real alerts and live collection may
-come later, so where data comes from is kept apart from what is decided about it:
+Other sources may be added later, so where data comes from is kept apart from what is
+decided about it:
 
 ```text
-file import  ─┐
-Graph import ─┼─>  common records  ─>  matching  ─>  verdict
-live recorder ┘
+file import  ──>  common records  ──>  matching  ──>  verdict  ──>  web page
 ```
 
-- An **importer** reads one source and turns it into common records: alert, process
-  event, agent action, approval decision and recorder status.
-- **Matching and verdict code** sees only common records. It never opens a file, calls
-  a network or checks which source a record came from.
-- Each record keeps its source name, original ID and original time, so a verdict can
-  show its evidence.
-- An importer never guesses. If a source lacks a field, the field stays empty and the
-  verdict treats it as missing evidence.
+- An **importer** reads one source and turns it into common records.
+- **Matching and verdict code** sees only common records. It never opens a file, calls a
+  network or checks which source a record came from.
+- Each record keeps its source, original ID, original time and the file's mark, so a
+  verdict can show its evidence.
+- An importer never guesses. If a source lacks a field, the field stays empty and counts
+  as missing evidence.
+- Secrets are removed during import, before anything is kept or shown. The same secret
+  gets the same placeholder, so command texts can still be compared.
 
-A new source then needs one new importer and no change to matching or verdicts. When
-this code exists, a test will fail if matching or verdict code imports an importer.
+A test fails if matching or verdict code imports an importer.
 
-The risk: matching that works on made-up data may still fail on real events. If it
-does, matching and verdict code may need changes, however clean the separation is.
+**Web page:** an alert list, and one page per alert with the verdict, reasons, timeline,
+process chain, approval and evidence quality. All recorded text is treated as hostile.
 
-## Parts
+Everything is Python.
 
-**Recorder** (developer's PC, only if live collection is added)
+## Test data
 
-- A Windows service under its own account.
-- Receives hooks and telemetry over the local network interface and reads Sysmon.
-- Removes secrets before anything leaves the PC. Sends the cleaned command and a keyed
-  fingerprint for matching.
-- Numbers its events and sends a regular "still alive" signal, so gaps are visible.
-- Never blocks the agent. Web hooks wait up to 600 seconds by default, so ours set a
-  timeout of a second or two.
+- **Made-up files** for alerts, telemetry and hook records, in the documented formats.
+- **Real Sysmon records** from a throwaway GitHub Actions Windows runner. A program
+  clearly labelled as a stand-in plays the part of the agent and starts harmless commands
+  through the same shells Claude Code uses.
 
-**Evidence server** (another machine)
+Only the stand-in's own processes are kept from those logs, with computer and user names
+replaced. No API keys or logins are used.
 
-- An append-only, hash-chained log for each device, with a command that checks it.
-- A separate credential for each device.
-- Deletes data after 30 days by default, without breaking the chain check.
-- Imports from files first. Microsoft Graph may follow, with the read-only
-  `SecurityAlert.Read.All` permission.
-- Runs the verdict engine and serves the web page.
+What this can show: that matching works on real Windows process chains and real Sysmon
+timing. What it cannot show: that Claude Code or Defender behaves exactly like the
+made-up parts. Only a test with a real alert can show that.
 
-**Web page**
+## Phases
 
-- An alert list, and one page per alert with the verdict, reasons, timeline, process
-  chain, approval and evidence quality. All recorded text is treated as hostile.
-
-Everything is Python. The server uses FastAPI, SQLite and server-rendered pages, and
-runs in Docker.
-
-### Living next to Defender's own hooks
-
-Hooks and telemetry settings go in administrator-managed settings. By default, Claude
-Code reads only the highest-ranked managed source and ignores the rest, so two products
-that use different sources can switch each other off. Merging has to be turned on with
-`managedSourcesBehavior: "merge"` (Claude Code 2.1.242 or later).
-
-Defender's AI agent protection needs a Plan 2 or E5-level licence, so a Defender for
-Business lab cannot confirm that both work side by side.
+1. Prove the matching: 10 correct links out of 10
+2. File import and secret removal
+3. Verdict engine: at least 40 labelled cases, zero wrong Explained, at least 90% correct
+4. Web page and one-command demo
+5. Sigma rules, README, threat model, security review and release check
 
 ## Limits
 
-- Someone who controls the user's account could try to send fake events. Checking which
-  process sent them, and comparing hooks, telemetry and Sysmon, makes this harder. It
-  does not solve it.
-- An administrator-level attacker can stop the recorder. Askance can show the gap, not
+- Someone who controls the user's account could have sent fake events before they reached
+  a protected log. Comparing telemetry, hook records and Sysmon makes this harder. It does
+  not solve it.
+- An administrator-level attacker can stop the logging. Askance can show the gap, not
   prevent it.
+- Askance trusts the protected or changeable mark it is given.
 - A person can approve something harmful. Explained means the origin is known, not that
   it is safe.
-- It is being built on made-up data. Until it has been tested with real alerts, nobody
-  can say it works on them. Later tests would be in a lab, not in a real company.
+- It is built on made-up data and a stand-in agent. Until it has been tested with real
+  alerts, nobody can say it works on them.
 
 ## To test on a real machine
 
 1. Does a saved or session-wide yes really show up as `config` on later actions?
-2. A person can type `! command` inside Claude Code. The documentation read does not
-   say whether hooks or telemetry record it. If they do not, Askance would wrongly call it
-   a possible hijack.
-3. Hooks in a user's own settings are neither administrator nor project hooks. They
-   should count as unknown until we have seen how they look.
+2. A person can type `! command` inside Claude Code. The documentation read does not say
+   whether hooks or telemetry record it. If they do not, Askance would wrongly call it a
+   possible hijack.
+3. Hooks in a user's own settings are neither administrator nor project hooks. They count
+   as unknown until we have seen how they look.
 4. Microsoft's test command keeps its PowerShell window open. The agent may wait for it
    until a timeout, which would leave the action's window open for a long time.
 5. Defender may not raise a new alert for every repeat of the same test.
 6. How closely do the start times from Defender, Sysmon and Claude Code agree?
+7. How exactly does Claude Code wrap commands on Windows? The wrapper has only been seen
+   on Linux.
+
+## Later
+
+Not part of version one, and not being built now. Each would be a new source of common
+records, or a safer place to keep them.
+
+**Recorder on the developer's PC**
+
+- A Windows service under its own account that receives hooks and telemetry and reads
+  Sysmon.
+- Removes secrets before anything leaves the PC.
+- Numbers its events and sends a regular "still alive" signal, so gaps are visible.
+- Never blocks the agent. Web hooks wait up to 600 seconds by default, so ours would set
+  a timeout of a second or two.
+- Hooks and telemetry settings would go in administrator-managed settings. By default
+  Claude Code reads only the highest-ranked managed source, so ours and Defender's own
+  hooks could switch each other off unless `managedSourcesBehavior` is `"merge"`.
+
+**Evidence server on another machine**
+
+- An append-only, hash-chained log for each device, with a command that checks it.
+- A separate credential for each device.
+- Deletes data after 30 days by default, without breaking the chain check.
+
+**Microsoft Graph**
+
+- Reads alerts directly, with the read-only `SecurityAlert.Read.All` permission.
 
 ## Sources
 
 - Claude Code: [hooks](https://code.claude.com/docs/en/hooks),
   [telemetry](https://code.claude.com/docs/en/monitoring-usage),
+  [tools](https://code.claude.com/docs/en/tools-reference),
   [managed settings](https://code.claude.com/docs/en/managed-settings)
 - Microsoft:
   [built-in Sysmon](https://learn.microsoft.com/en-us/windows/security/operating-system-security/sysmon/overview),

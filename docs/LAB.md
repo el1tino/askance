@@ -1,10 +1,11 @@
-# Lab setup
+# Lab setup (optional)
 
-This builds one Windows 11 virtual machine with Sysmon and Claude Code. Every test runs
-inside it, never on your main PC.
+**You do not need this to use, test or develop Askance.** It is only for a later test with
+one real Defender alert.
 
-**Do not start the Defender for Business trial yet.** It is time-limited and is only
-needed for testing with a real alert.
+It builds one Windows 11 virtual machine with Sysmon and Claude Code. The test runs inside
+it, never on your main PC. Do not start the Defender for Business trial until everything
+here works, because it is time-limited.
 
 > These steps have not been run yet. The Windows, Sysmon and Claude Code commands come
 > from the official documentation. The VirtualBox and Windows setup screens are
@@ -65,7 +66,7 @@ Use made-up names everywhere. They end up in the logs.
 
 ## 4. Add the developer account
 
-The recorder must run separately from the developer, so the lab has two accounts:
+A developer should not need administrator rights, so the lab has two accounts:
 `labadmin` for setup and `dev` for using Claude Code.
 
 1. Signed in as `labadmin`, right-click **Start** and choose **Terminal (Admin)**.
