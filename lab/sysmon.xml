@@ -1,0 +1,23 @@
+<!--
+  Sysmon config for the Askance lab.
+
+  Logs every process start and every process end, with no exceptions, because one
+  missing parent breaks the chain from an alert back to the agent. Other event
+  types are switched off: Askance does not read them.
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <EventFiltering>
+    <!-- "exclude" with no rules: leave nothing out. -->
+    <ProcessCreate onmatch="exclude" />
+    <ProcessTerminate onmatch="exclude" />
+    <!-- "include" with no rules: log nothing. -->
+    <FileCreateTime onmatch="include" />
+    <NetworkConnect onmatch="include" />
+    <DriverLoad onmatch="include" />
+    <ImageLoad onmatch="include" />
+    <CreateRemoteThread onmatch="include" />
+    <RawAccessRead onmatch="include" />
+    <FileCreate onmatch="include" />
+  </EventFiltering>
+</Sysmon>

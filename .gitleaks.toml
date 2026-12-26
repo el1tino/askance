@@ -1,0 +1,17 @@
+title = "Askance secret scan"
+
+[extend]
+useDefault = true
+
+# Tenant and client IDs are not passwords, but they identify a real customer.
+[[rules]]
+id = "microsoft-tenant-or-client-id"
+description = "Microsoft tenant, client, application, subscription or device ID"
+regex = '''(?i)(?:tenant|client|app|application|subscription|device)[_\- ]?(?:id)?["'\s:=]{1,5}([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})'''
+secretGroup = 1
+keywords = ["tenant", "client", "app", "subscription", "device"]
+
+    # Made-up IDs in test data must start with 00000000- so they are easy to spot.
+    [[rules.allowlists]]
+    description = "Made-up IDs"
+    regexes = ['''^00000000-''']
