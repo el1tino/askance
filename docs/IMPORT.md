@@ -154,8 +154,8 @@ small Linux machine:
 
 | Process starts | File | Time | Memory |
 |---|---|---|---|
-| 40,000, every command different | 29 MB | 6 s | 0.2 GB |
-| 40,000, the same few commands | 28 MB | 3 s | 0.2 GB |
+| 40,000, every command different | 29 MB | 8 s | 0.2 GB |
+| 40,000, the same few commands | 29 MB | 3 s | 0.2 GB |
 
 ## Limits
 

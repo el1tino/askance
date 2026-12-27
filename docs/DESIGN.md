@@ -101,15 +101,25 @@ The results: [Verdict test](VERDICTS.md).
 ### The sensitive list
 
 The list is in [sensitive.py](../src/askance/sensitive.py). It covers the four kinds from rule
-6 and one more: **text a person cannot read**, such as Base64 commands or invisible characters.
-Nobody can approve what they cannot read.
+6 and four more:
+
+- **Text a person cannot read**, such as Base64 commands or invisible characters. Nobody can
+  approve what they cannot read.
+- **Code run straight from the internet**, such as `curl ... | bash` or `irm ... | iex`. Nobody has
+  seen what it does. `curl ... | jq` only reads data and is not on the list.
+- **The firewall changed**, for example with `New-NetFirewallRule`.
+- **A Windows backup or boot setting changed**, for example with `vssadmin delete shadows` or
+  `bcdedit /set`.
+
+An extension for the code editor counts as a start-up location, because it starts with the editor.
 
 Askance checks the recorded command and every program the action started, not only the
 flagged one. It also uses what Defender says: an alert about credential access or persistence
 is never Explained, however harmless the command looks.
 
 The list knows the usual names and spellings, such as both names of a Windows service. It cannot
-be complete. An approved action that harms in a way the list does not know is Explained.
+be complete. For example, a script that is first saved and then started in a second step is not
+seen as code from the internet. An approved action that harms in a way the list does not know is Explained.
 
 ### Known helpers
 

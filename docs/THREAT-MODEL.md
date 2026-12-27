@@ -60,6 +60,7 @@ A start-up hook, a changed script or a harmful package.
 | A hook copies the text of an approved command, or adds something to it | Two shells for one action are never confirmed | |
 | A planted `bash.exe` or `powershell.exe` | Never Explained unless the shell is in its usual folder | |
 | The user's PowerShell start-up script | Never Explained if PowerShell was started so that it runs | |
+| The project's guide says to run a script straight from the internet | Never Explained, even if a person approved it | A script that is first saved and then started is **Explained**, if nothing on the list is touched |
 | `npm test` was approved, and the project's test script does harm | Checks every program it started against the sensitive list. Says that nobody was asked about the flagged program | **Explained**, if nothing on the list is touched |
 
 ### 3. Someone controls the developer's account
@@ -126,7 +127,7 @@ because a harmful one is often found in its first days. A person decides about e
 
 ## How this was checked
 
-- **104 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
+- **110 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
   misses.
 - **Every rule was removed once**, 122 for the verdicts and the import, and 51 for the web page. A
   test had to fail each time.
@@ -156,6 +157,7 @@ All of these are fixed, each with a test that failed before.
 | Two Sysmon records told one process start differently, and Askance used the last one | A wrong Explained |
 | Protection could be switched off with another name or word order, and common places of passwords were missing from the sensitive list | A wrong Explained |
 | Some invisible characters were not known | A wrong Explained |
+| Deleting backups, boot settings, firewall rules, scripts straight from the internet and editor extensions were not on the sensitive list | A wrong Explained |
 | A planted command could turn words in Askance's own warnings into placeholders | A warning could not be read |
 | An alert with several computers took the last one for every process | The wrong computer was searched |
 | A wrong name for the agent gave Not explained for everything, without a word | An analyst would trust a useless result |

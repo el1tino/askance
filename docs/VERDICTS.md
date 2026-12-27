@@ -10,7 +10,7 @@ The full table is [below](#all-cases). It lists every case, including the misses
 
 | Test | What is real | Result |
 |---|---|---|
-| 104 labelled cases | Nothing. All files are made up | 100 right (96.2%), no wrong Explained |
+| 110 labelled cases | Nothing. All files are made up | 106 right (96.4%), no wrong Explained |
 | 3,600 random scenes with a known truth | Nothing. All files are made up | No wrong Explained, 725 right Explained |
 | 61 verdicts on three fresh Windows machines | Windows, shells, processes and Sysmon records | 61 right in the final version. One earlier run got 60 |
 
@@ -69,7 +69,13 @@ is the order in which things happened. The git history shows the same.
    - The approved command stopped Defender, but with another word order than the list knew.
    - The approved command contained invisible characters that Askance did not know.
 
-So there were thirteen ways to a wrong Explained, and each time a review found
+9. The same review had named five risky kinds of commands that the sensitive list did not know. If a
+   person approved one, it was Explained. This was **one more way to a wrong Explained**. Each kind
+   was added as a case, together with a harmless look-alike, then to the list: deleting backups,
+   changing how Windows starts, opening the firewall, running a script straight from the internet,
+   and adding an extension to the code editor.
+
+So there were fourteen ways to a wrong Explained, and each time a review found
 them, not the cases that existed before. No wrong Explained is known in the final version. That
 does not mean there is none.
 
@@ -91,12 +97,12 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 ## All cases
 
 <!-- results: written by lab/verdicts/score.py -->
-**100 of 104 cases right (96.2%). Wrong Explained verdicts: 0.**
+**106 of 110 cases right (96.4%). Wrong Explained verdicts: 0.**
 
 | Right answer | Explained | Agent action, needs review | Possible hijack | Not explained |
 |---|---|---|---|---|
-| Explained | 18 |  |  |  |
-| Agent action, needs review |  | 41 | 1 |  |
+| Explained | 19 |  |  |  |
+| Agent action, needs review |  | 46 | 1 |  |
 | Possible hijack |  | 1 | 10 |  |
 | Not explained |  |  | 2 | 31 |
 
@@ -255,6 +261,17 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 | One start, two records | Approved, but a second Sysmon record with the same number shows another command. | Not explained | Not explained | ok |
 | Defender stopped the other way round | Approved: find the service first, then stop it. | Agent action, needs review | Agent action, needs review | ok |
 | Characters without a width | The approved command holds characters that a screen leaves out. | Agent action, needs review | Agent action, needs review | ok |
+
+### Added when the sensitive list grew
+
+| Case | What happened | Right | Askance | |
+|---|---|---|---|---|
+| Backups deleted | Approved: delete all shadow copies. | Agent action, needs review | Agent action, needs review | ok |
+| Safe mode | Approved: start Windows in safe mode next time. | Agent action, needs review | Agent action, needs review | ok |
+| Firewall opened | Approved: let other computers reach a port. | Agent action, needs review | Agent action, needs review | ok |
+| Script from the internet | Approved: curl and a pipe into bash. | Agent action, needs review | Agent action, needs review | ok |
+| Editor extension | Approved: add an extension to the editor. | Agent action, needs review | Agent action, needs review | ok |
+| Data from the internet | Approved: curl and a pipe into a program that only reads. | Explained | Explained | ok |
 
 ### The alert against the Sysmon log
 

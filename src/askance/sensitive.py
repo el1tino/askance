@@ -17,6 +17,9 @@ CREDENTIALS = "credential store"
 BROWSER = "saved browser data"
 PERSISTENCE = "start-up or persistence location"
 PROTECTION = "security tool or log switched off"
+FIREWALL = "firewall changed"
+RECOVERY = "Windows backup or boot setting changed"
+DOWNLOADED = "code run straight from the internet"
 UNREADABLE = "text a person cannot read"
 
 _S = r"[\\/]+"  # Between two folders. Quoting can double backslashes.
@@ -29,6 +32,23 @@ _SERVICES = (
 _STOPS_SERVICE = r"\b(?:Stop|Suspend|Set|Remove)-Service\b|\bspsv\b|\.(?:Stop|Pause|Delete)\("
 _PROTECTORS = r"\b(?:MsMpEng|MsSense|Sysmon\w*)\b"
 _STOPS_PROCESS = r"\b(?:taskkill|Stop-Process|spps|kill)\b|\.Kill\("
+_NETSH = r"\bnetsh(?:\.exe)?\s+(?:advfirewall|firewall)\b"
+_DOWNLOAD = (
+    r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString|DownloadData)\b"
+)
+_AS_CODE = r"\b(?:iex|Invoke-Expression)\b|\[scriptblock\]::Create\b"
+# A shell runs whatever it is given. The others do that only without a script or a text of their
+# own: "| python -m json.tool" just reads.
+_PIPED = (
+    r"(?<!\|)\|&?\s*(?:sudo\s+(?:-\w+\s+){0,9})?(?:[^\s|]*[\\/])?"
+    r"(?:(?:bash|sh|zsh|dash|ksh|cmd|powershell|pwsh)\b(?!-)"
+    r"|(?:node|python[\d.]*|ruby|perl|php)(?:\.exe)?"
+    r"(?:[ \t]+-(?![\w-])|[ \t]*(?:[;&|)\r\n]|$|[\"'](?![\w./\\~$%-]))))"
+)
+_SUBSTITUTED = (
+    r"(?:\b(?:bash|sh|zsh|dash|ksh|eval|source)|(?<!\S)\.)\s+(?:-\w+\s+){0,9}"
+    r"[\"'\\]*(?:[<$]\(|`)\s*(?:curl|wget)\b"
+)
 # A pair means: the first, and anywhere after it the second. One pattern with ".*" in the
 # middle would take minutes on a hostile text.
 _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
@@ -55,7 +75,7 @@ _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
         rf"\.kube{_S}config\b",
         rf"\.docker{_S}config\.json\b",
         r"\.git-credentials\b",
-        r"\bgit\s+credential\b",
+        r"\bgit(?:\.exe)?\s+credential\b",
         r"[._]netrc\b",
         r"\.pypirc\b",
         rf"\.claude{_S}\.credentials\.json\b",
@@ -68,8 +88,8 @@ _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
         r"\bConsoleHost_history\b",
         r"\bHistorySavePath\b",
         r"\.(?:bash|zsh|python)_history\b",
-        (r"\bnetsh\s+wlan\b", r"\bkey\s*=\s*clear\b"),
-        r"\bgh\s+auth\s+token\b",
+        (r"\bnetsh(?:\.exe)?\s+wlan\b", r"\bkey\s*=\s*clear\b"),
+        r"\bgh(?:\.exe)?\s+auth\s+token\b",
         r"\.kdbx\b",
     ),
     PERSISTENCE: (
@@ -91,6 +111,7 @@ _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
         rf"\.git{_S}hooks\b",
         r"\bcore\.hooksPath\b",
         rf"\.ssh{_S}authorized_keys\b",
+        r"--install-extension\b",  # Starts with the code editor.
     ),
     PROTECTION: (
         r"\b(?:Set|Add|Remove)-MpPreference\b",
@@ -105,13 +126,34 @@ _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
         rf"ControlSet\d*{_S}Services{_S}{_SERVICES}",
         rf"\bwinevt{_S}Logs\b",
         r"\bsysmon(?:64)?(?:\.exe)?\s+[-/]u\b",
-        (r"\bnetsh\s+(?:advfirewall|firewall)\b", r"\b(?:off|disable)\b"),
+        (_NETSH, r"\b(?:off|disable)\b"),
         (r"\bSet-NetFirewallProfile\b", r"\bFalse\b"),
         r"\bwevtutil(?:\.exe)?\s+(?:cl|clear-log|sl|set-log|um|uninstall-manifest)\b",
         r"\b(?:Clear|Remove|Limit)-EventLog\b",
         (r"\bauditpol\b", r"/(?:clear|remove|set)\b"),
         r"\bfltmc(?:\.exe)?\s+unload\b",
         r"\bamsi(?:Utils|InitFailed|\.dll)\b",
+    ),
+    FIREWALL: (
+        r"\b(?:New|Set|Enable|Disable|Remove|Copy|Rename)-NetFirewall\w+",
+        (_NETSH, r"\b(?:add|delete|set|import|reset)\b"),
+    ),
+    RECOVERY: (
+        (r"\bvssadmin\b", r"\b(?:delete|resize)\b"),
+        r"\bdelete\s+shadows\b",
+        (r"shadowcopy\b", r"\b(?:delete\b|Remove-(?:Cim|Wmi))"),
+        (r"\bRemove-(?:Cim|Wmi)", r"shadowcopy\b"),
+        (r"\bwbadmin\b", r"\b(?:delete|disable)\b"),
+        r"\bRemove-WB\w+",
+        r"\bDisable-ComputerRestore\b",
+        (r"\bbcdedit\b", r"[-/](?:set|delete\w*|import|create|copy|default|bootsequence)\b"),
+        r"\b(?:New|Set|Remove|Copy|Import)-Bcd\w+",
+    ),
+    DOWNLOADED: (
+        (_DOWNLOAD, _PIPED),
+        (_DOWNLOAD, _AS_CODE),
+        (_AS_CODE, _DOWNLOAD),
+        _SUBSTITUTED,
     ),
     UNREADABLE: (
         r"\s-e(?:c|nc|ncodedcommand)?\s+[\"']?[A-Za-z0-9+/]{16,}",
@@ -155,6 +197,7 @@ _TECHNIQUES = {
         *("T1037", "T1053", "T1098", "T1136", "T1137", "T1176", "T1197", "T1505", "T1542"),
         *("T1543", "T1546", "T1547", "T1554"),
     ),
+    RECOVERY: ("T1490",),
     PROTECTION: ("T1562", "T1070.001", "T1685", "T1686", "T1687", "T1688", "T1689", "T1690"),
 }
 _QUOTING = re.compile(r"[\"'^`]|\\(?= )")
