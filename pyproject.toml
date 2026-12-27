@@ -1,6 +1,6 @@
 [project]
 name = "askance"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tells an analyst whether a Microsoft Defender alert was caused by an AI coding agent, and whether that action was expected."
 readme = "README.md"
 requires-python = ">=3.12"

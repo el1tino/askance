@@ -12,6 +12,7 @@ NOTES = ROOT / "CHANGELOG.md"
 def test_the_newest_release_notes_are_about_this_version() -> None:
     headings = re.findall(r"^## (.+)$", NOTES.read_text(encoding="utf-8"), re.MULTILINE)
     assert headings[0] == version("askance")
+    assert f"({version('askance')})" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_build_tool_has_one_exact_version() -> None:

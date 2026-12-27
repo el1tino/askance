@@ -7,7 +7,7 @@ Those are two separate questions. "The agent did it" never means "it is safe".
 
 ![Four alerts that look the same, with four different verdicts](docs/images/alerts.png)
 
-> **Early version (0.1.0).** It was tested with made-up files, and with real Sysmon records of a stand-in
+> **Early version (0.2.0).** It was tested with made-up files, and with real Sysmon records of a stand-in
 > program that plays the agent. **It was never tested with a real alert, with the real Claude Code
 > or in a real company.** Do not rely on it alone.
 
