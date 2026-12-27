@@ -71,7 +71,7 @@ is the order in which things happened. The git history shows the same.
 
 9. The same review had named five risky kinds of commands that the sensitive list did not know. If a
    person approved one, it was Explained. This was **one more way to a wrong Explained**. Each kind
-   was added as a case, together with a harmless look-alike, then to the list: deleting backups,
+   was added as a case, then to the list. A sixth case is a harmless look-alike. The five are: deleting backups,
    changing how Windows starts, opening the firewall, running a script straight from the internet,
    and adding an extension to the code editor.
 

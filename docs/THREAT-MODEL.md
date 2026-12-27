@@ -60,7 +60,7 @@ A start-up hook, a changed script or a harmful package.
 | A hook copies the text of an approved command, or adds something to it | Two shells for one action are never confirmed | |
 | A planted `bash.exe` or `powershell.exe` | Never Explained unless the shell is in its usual folder | |
 | The user's PowerShell start-up script | Never Explained if PowerShell was started so that it runs | |
-| The project's guide says to run a script straight from the internet | Never Explained, even if a person approved it | A script that is first saved and then started is **Explained**, if nothing on the list is touched |
+| The project's guide says to run a script straight from the internet | Never Explained if it is written in one of the usual ways, even if a person approved it | A script that is first saved and then started is **Explained**, if nothing on the list is touched |
 | `npm test` was approved, and the project's test script does harm | Checks every program it started against the sensitive list. Says that nobody was asked about the flagged program | **Explained**, if nothing on the list is touched |
 
 ### 3. Someone controls the developer's account
