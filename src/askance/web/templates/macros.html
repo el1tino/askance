@@ -27,6 +27,11 @@
 {%- endif -%}
 {%- endmacro %}
 
+{# Do both accounts meet? The same picture as in the large timeline. The words say it too. #}
+{% macro picture(shape) %}
+<div class="picture {{ shape }}" aria-hidden="true"><i></i><i></i><i></i></div>
+{% endmacro %}
+
 {% macro times(time) -%}
 <time datetime="{{ time.isoformat() }}">{{ time | show_time }}</time>
 {%- endmacro %}

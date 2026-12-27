@@ -4,17 +4,18 @@
 {% block title %}{{ judgement.verdict.value }}{% endblock %}
 {% block content %}
 <main class="{{ judgement.verdict.name | lower }}">
-<div class="banner">
 <p class="back"><a href="/">All alerts</a></p>
+<div class="head">
+<div>
 <h1>{{ judgement.verdict.value }}</h1>
-<p>{{ view.meaning(judgement) }}</p>
+<p class="lead">{{ view.meaning(judgement) }}</p>
 </div>
-
 <dl class="facts">
 <div><dt>Alert</dt><dd>{{ short(alert.title) }}</dd></div>
 <div><dt>Defender's ID</dt><dd>{{ short(alert.alert_id) }}</dd></div>
 <div><dt>Severity in Defender</dt><dd>{{ short(alert.severity) }}</dd></div>
 </dl>
+</div>
 {% if alert.alert_id in stories %}
 <p class="story"><strong>What really happened:</strong> {{ stories[alert.alert_id] }} Askance does not know this.</p>
 {% endif %}
@@ -54,16 +55,19 @@
 {% endif %}
 </section>
 
-<section>
+<section class="{{ view.shape(found, finding.verdict) }}">
 <h2>Two accounts of what happened</h2>
+{% set rows = view.timeline(finding, alert, evidence) %}
+{% set joined = rows | selectattr("link") | list %}
 <div class="accounts">
 <div class="heads" aria-hidden="true">
 <p>The agent <span>Telemetry and hook records</span></p>
 <p>Windows <span>Sysmon log</span></p>
 </div>
 <ol>
-{% for row in view.timeline(finding, alert, evidence) %}
-<li class="{{ "link-" ~ row.link | replace(" ", "-") if row.link else "" }}{{ " flagged" if row.flagged else "" }}">
+{% for row in rows %}
+{% set decisive = row.link or (row.flagged and not joined) %}
+<li class="{{ "flagged" if row.flagged else "" }}{{ " decisive" if decisive else "" }}">
 {% if row.time %}
 <time datetime="{{ row.time.isoformat() }}">{% if row.time.date() != finding.flagged.started.date() %}<span class="day">{{ row.time.date().isoformat() }}</span> {% endif %}{{ row.time | clock }}</time>
 {% else %}
@@ -109,8 +113,8 @@
 <h2>Process chain</h2>
 <ol class="chain">
 {% for step in view.trail(finding, evidence) %}
-<li class="depth-{{ [loop.index0, 6] | min }}">
-<p>{{ short(step.name) }}{% if step.role %} <strong>{{ step.role }}</strong>{% endif %}</p>
+<li class="depth-{{ [loop.index0, 6] | min }}{{ " last" if loop.last else "" }}">
+<p class="program">{{ short(step.name) }}{% if step.role %} <strong>{{ step.role }}</strong>{% endif %}</p>
 {% if step.process %}
 <p class="facts">Process {{ step.process.pid }}, started {{ times(step.process.started) }}, Sysmon record {{ short(step.process.record_id) }}</p>
 {% endif %}
@@ -122,7 +126,7 @@
 {% endif %}
 </li>
 {% else %}
-<li class="depth-0">
+<li class="depth-0 last">
 <p>The Sysmon log does not clearly show the flagged process. Defender says:</p>
 <p class="facts">Process {{ finding.flagged.pid }}, started {{ times(finding.flagged.started) }}</p>
 {{ copied(finding.flagged.command_line) }}
@@ -144,12 +148,13 @@
 <th scope="row">{{ source.value }}{% if source in files and files[source].names | length > 1 %} ({{ files[source].names | length }} files){% endif %}</th>
 {% if source in files %}
 {% set file = files[source] %}
-<td>{{ "protected" if file.protected else "changeable" }}</td>
+{% if file.protected %}<td>protected</td>{% else %}<td class="warn">changeable</td>{% endif %}
+
 <td>{{ "{:,}".format(file.records) }}</td>
 <td>{% if file.periods %}{{ times(file.periods | map(attribute="start") | min) }} to {{ times(file.periods | map(attribute="end") | max) }}{% else %}No times{% endif %}</td>
-<td>{% for gap in file.gaps %}{{ recorded(gap.show()) }}{% if not loop.last %}<br>{% endif %}{% else %}No gaps found{% endfor %}</td>
+<td{% if file.gaps %} class="warn"{% endif %}>{% for gap in file.gaps %}{{ recorded(gap.show()) }}{% if not loop.last %}<br>{% endif %}{% else %}No gaps found{% endfor %}</td>
 {% else %}
-<td colspan="4">not given{{ ", so the verdict can never be Explained" if source in needed else " (optional)" }}</td>
+<td colspan="4"{% if source in needed %} class="warn"{% endif %}>not given{{ ", so the verdict can never be Explained" if source in needed else " (optional)" }}</td>
 {% endif %}
 </tr>
 {% endfor %}

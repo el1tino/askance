@@ -13,17 +13,40 @@
 }
 
 :root {
-  --ink: #14202b;
-  --quiet: #4d5c69;
-  --line: #b4c0ca;
-  --copied: #e6edf3;
+  color-scheme: light dark;
   --paper: #ffffff;
+  --panel: #f2f2ef;
+  --ink: #16202e;
+  --quiet: #52606f;
+  --line: #bfc6cf;
+  --copied: #d9e7f8;
+  --focus: #1f5fd6;
+  --explained: #14693f;
+  --review: #8f4e00;
+  --hijack: #b3152d;
+  --not-explained: #47556a;
+  --on-verdict: #ffffff;
   --verdict: var(--ink);
-  --explained: #1b6a43;
-  --review: #8a4f00;
-  --hijack: #ae182c;
-  --not-explained: #43505d;
-  --side: clamp(1rem, 5vw, 4rem);
+  --side: clamp(1.1rem, 5vw, 4rem);
+}
+
+/* Not for printing: paper stays white. */
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --paper: #18212d;
+    --panel: #262c33;
+    --ink: #e8edf3;
+    --quiet: #a9b5c3;
+    --line: #526073;
+    --copied: #25446a;
+    --focus: #9cc2ff;
+    --explained: #7dd3a0;
+    --review: #f0b560;
+    --hijack: #ff9ca4;
+    --not-explained: #b7c4d3;
+    --on-verdict: #131c27;
+  }
 }
 
 * {
@@ -50,15 +73,32 @@ pre {
   padding: 0;
 }
 
+h1 {
+  color: var(--verdict);
+  font-size: clamp(2.5rem, 6.5vw, 4.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
 h2 {
-  font-size: 1.4rem;
-  line-height: 1.25;
+  font-size: 1.5rem;
   font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 
 h3 {
-  margin-top: 1.25rem;
+  margin-top: 1.5rem;
   font-size: 1.0625rem;
+}
+
+.lead {
+  max-width: 62ch;
+  margin-top: 1rem;
+  font-size: 1.25rem;
+  line-height: 1.45;
 }
 
 a {
@@ -71,13 +111,15 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 3px solid #2a63d4;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
 .top,
 footer,
 main {
+  max-width: calc(76rem + 2 * var(--side));
+  margin-inline: auto;
   padding-inline: var(--side);
 }
 
@@ -85,18 +127,36 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-block: 0.9rem;
+  min-height: 4.25rem;
 }
 
+/* Two bars that do not line up: the two accounts, seen askance. */
+
 .name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
   font-size: 1.25rem;
   font-weight: 800;
   text-decoration: none;
 }
 
+.name::before {
+  content: "";
+  width: 2.1rem;
+  height: 1.05rem;
+  background:
+    linear-gradient(currentcolor 0 0) 0 100% / 50% 55% no-repeat,
+    linear-gradient(currentcolor 0 0) 100% 0 / 50% 55% no-repeat;
+}
+
+main {
+  padding-top: 1.75rem;
+}
+
 footer {
-  margin-top: 3.5rem;
-  padding-block: 1.25rem 2rem;
+  margin-top: 4rem;
+  padding-block: 1.25rem 2.5rem;
   color: var(--quiet);
 }
 
@@ -104,29 +164,22 @@ footer p + p {
   margin-top: 0.4rem;
 }
 
-main {
-  max-width: 82rem;
-}
-
-main section,
-.process {
-  margin-top: 2.75rem;
-}
-
-main > .facts {
-  margin-top: 1.5rem;
-}
-
-main > .story {
-  margin-top: 1rem;
+main section {
+  margin-top: 3.25rem;
 }
 
 .process {
+  margin-top: 4rem;
   color: var(--verdict);
+  font-size: 2rem;
+}
+
+.process + section {
+  margin-top: 1.25rem;
 }
 
 section > h2 {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.9rem;
 }
 
 section > p,
@@ -137,7 +190,7 @@ section > ul {
 section > p + p,
 .wide + p,
 .accounts + p {
-  margin-top: 0.6rem;
+  margin-top: 0.75rem;
 }
 
 ul {
@@ -152,18 +205,24 @@ li + li {
   color: var(--quiet);
 }
 
+time {
+  white-space: nowrap;
+}
+
 /* Text copied from a file */
 
 .copied {
   background: var(--copied);
   color: var(--ink);
   font: 0.94em/1.5 "Hyperlegible Mono", ui-monospace, monospace;
-  white-space: pre-wrap;
+  white-space: break-spaces;
   overflow-wrap: anywhere;
 }
 
 span.copied {
   padding: 0.05em 0.3em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 pre.copied {
@@ -211,91 +270,163 @@ details .copied {
   --verdict: var(--not-explained);
 }
 
-.banner {
-  margin-inline: calc(-1 * var(--side));
-  padding: 1.1rem var(--side) 1.6rem;
+/* Do both accounts meet? Small in the list, large on the page of an alert.
+   Windows recorded something, so its side is always full. The agent's side is:
+   fits: full and joined. open: a frame, joined. missing: a dashed hole. nothing: empty. */
+
+.picture {
+  display: grid;
+  grid-template-columns: 1fr 1rem 1fr;
+  padding-top: 1.15rem;
+  background: linear-gradient(
+    to right,
+    var(--panel) calc(50% - 0.5rem),
+    transparent 0 calc(50% + 0.5rem),
+    var(--panel) 0
+  );
+}
+
+.picture i {
+  height: 1.9rem;
   background: var(--verdict);
-  color: var(--paper);
 }
 
-.banner h1 {
-  margin-top: 0.6rem;
-  font-size: clamp(2.2rem, 6vw, 3.6rem);
-  line-height: 1.05;
-  letter-spacing: -0.02em;
+.picture.open i:first-child {
+  background: none;
+  border: 3px solid var(--verdict);
+  border-right: 0;
 }
 
-.banner h1 + p {
-  margin-top: 0.5rem;
-  font-size: 1.2rem;
+.picture.missing i:first-child {
+  margin-inline: 0.4rem 0.7rem;
+  background: none;
+  border: 2px dashed var(--verdict);
 }
 
-.banner :focus-visible {
-  outline-color: var(--paper);
-}
-
-.story {
-  max-width: 72ch;
+.picture.nothing i:first-child {
+  background: none;
 }
 
 /* The list */
 
+.sides,
+.alerts li {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1.35fr) minmax(0, 1fr);
+  column-gap: 2.25rem;
+}
+
+.sides {
+  grid-template-columns: 6rem 6rem;
+  column-gap: 1rem;
+  margin-top: 2.5rem;
+  font-weight: 700;
+}
+
+.sides p {
+  padding: 0.6rem 0.6rem 0;
+  background: var(--panel);
+  white-space: nowrap;
+}
+
 .alerts {
-  margin-top: 1.75rem;
   list-style: none;
 }
 
 .alerts li {
-  display: grid;
-  grid-template-columns: 13rem 1fr;
-  margin: 0 0 0.5rem;
+  margin: 0;
+}
+
+.alerts li > div:not(.picture) {
+  padding-block: 1.15rem 1.35rem;
 }
 
 .alerts .verdict {
-  padding: 1.1rem 1rem;
-  background: var(--verdict);
-  color: var(--paper);
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.2;
+  color: var(--verdict);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.9rem;
+  letter-spacing: -0.02em;
 }
 
-.alerts li > div {
-  padding: 1rem 1.25rem 1.1rem;
-  border: 1px solid var(--line);
-  border-left: 0;
+.alerts .verdict + p {
+  margin-top: 0.45rem;
 }
 
 .alerts h2 {
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  letter-spacing: 0;
 }
 
-.alerts h2 + p,
+.alerts h2 + p {
+  margin-top: 0.35rem;
+}
+
 .alerts .story {
   margin-top: 0.45rem;
+  color: var(--quiet);
+}
+
+/* The page of an alert */
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 1.5rem 3rem;
+  align-items: start; /* A long title must not push the verdict down. */
+  margin-top: 1.25rem;
+}
+
+.head dl div {
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+}
+
+.head + .story {
+  margin-top: 1.75rem;
+  max-width: 72ch;
+  color: var(--quiet);
+}
+
+.why ul {
+  font-size: 1.125rem;
 }
 
 /* Two accounts, with the time between them */
 
 .accounts {
-  --gap: 3.5rem;
+  --middle: 10rem;
+  padding-block: 1.1rem;
+  background: linear-gradient(
+    to right,
+    var(--panel) calc(50% - var(--middle) / 2),
+    transparent 0 calc(50% + var(--middle) / 2),
+    var(--panel) 0
+  );
 }
 
 .heads,
 .accounts li {
   display: grid;
-  grid-template-columns: 1fr 7.5rem 1fr;
-  column-gap: var(--gap);
+  grid-template-columns: 1fr var(--middle) 1fr;
+}
+
+.heads p,
+.accounts li > p {
+  padding-inline: 1.5rem;
 }
 
 .heads {
-  padding-bottom: 0.75rem;
+  padding-bottom: 0.9rem;
+  font-size: 1.25rem;
   font-weight: 700;
+  line-height: 1.3;
 }
 
 .heads span {
   display: block;
   color: var(--quiet);
+  font-size: 1rem;
   font-weight: 400;
 }
 
@@ -315,7 +446,7 @@ details .copied {
 .accounts li {
   align-items: center;
   margin: 0;
-  min-height: 3rem;
+  min-height: 2.75rem;
 }
 
 .accounts li > * {
@@ -324,16 +455,13 @@ details .copied {
 
 .accounts time,
 .earlier {
-  position: relative;
   grid-column: 2;
-  align-self: stretch;
-  display: grid;
-  place-items: center;
-  border-inline: 1px solid var(--line);
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .day {
+  display: block;
   font-size: 0.85em;
 }
 
@@ -358,75 +486,65 @@ details .copied {
   clip-path: inset(50%);
 }
 
-/* The place where both accounts must fit */
+/* The moment that decides */
 
-[class*="link-"] time {
+.accounts .decisive {
+  align-items: stretch;
+  min-height: 4.5rem;
+  margin-block: 0.4rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.decisive > * {
+  align-content: center;
+  padding-block: 0.75rem;
+}
+
+.decisive .windows,
+.decisive time,
+.fits .decisive .agent {
   background: var(--verdict);
-  color: var(--paper);
-  font-weight: 700;
+  color: var(--on-verdict);
 }
 
-[class*="link-"] time::before,
-[class*="link-"] time::after {
-  content: "";
-  position: absolute;
-  top: calc(50% - 2px);
-  width: calc(var(--gap) - 0.6rem);
-  border-top: 4px solid var(--verdict);
+.open .decisive .agent {
+  border: 4px solid var(--verdict);
+  border-right: 0;
 }
 
-[class*="link-"] time::before {
-  right: 100%;
-}
-
-[class*="link-"] time::after {
-  left: 100%;
-}
-
-.link-unconfirmed time::before,
-.link-ambiguous time::before {
-  border-top-style: dashed;
-}
-
-.link-no-action time::before,
-.link-not-known time::before {
-  content: none;
-}
-
-.link-no-action .agent,
-.link-not-known .agent {
-  justify-self: end;
-  padding: 0.3rem 0.7rem;
-  border: 2px dashed var(--verdict);
-}
-
-[class*="link-"] .agent {
-  font-weight: 700;
+.missing .decisive .agent {
+  margin-inline: 0.75rem;
+  padding-right: calc(0.75rem - 3px);
+  border: 3px dashed var(--verdict);
 }
 
 .flagged strong,
 .chain strong {
-  margin-left: 0.4em;
-  padding: 0.1em 0.45em;
-  background: var(--verdict);
-  color: var(--paper);
   display: inline-block;
+  margin-left: 0.4em;
+  padding: 0.1em 0.5em;
+  background: var(--verdict);
+  color: var(--on-verdict);
   font-size: 0.9em;
 }
 
-.chain li:not(:last-child) strong {
-  background: var(--quiet);
+.decisive strong {
+  background: var(--on-verdict);
+  color: var(--verdict);
+  font-size: 0.8em;
 }
 
 /* Who approved it */
 
 .answer {
-  font-size: 1.2rem;
+  font-size: 1.25rem;
 }
 
 dl div {
   display: grid;
-  grid-template-columns: 12rem 1fr;
+  grid-template-columns: 11rem minmax(0, 1fr);
   gap: 0.25rem 1rem;
   padding-block: 0.3rem;
 }
@@ -437,11 +555,10 @@ dt {
 
 dd {
   color: var(--ink);
-  min-width: 0;
 }
 
 .action {
-  margin-top: 0.6rem;
+  margin-top: 0.75rem;
 }
 
 /* The process chain */
@@ -451,13 +568,46 @@ dd {
 }
 
 .chain li {
-  margin: 0 0 1.1rem calc(var(--depth) * 1.75rem);
-  padding-left: 1rem;
-  border-left: 3px solid var(--line);
+  position: relative;
+  margin: 0 0 0.75rem calc(var(--depth) * 2.5rem);
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--panel);
+}
+
+.chain li:not(.depth-0)::before {
+  content: "";
+  position: absolute;
+  top: -0.75rem;
+  left: -1.4rem;
+  width: 1.4rem;
+  height: 2.5rem;
+  border: solid var(--quiet);
+  border-width: 0 0 2px 2px;
+}
+
+.chain .last {
+  border-left: 0.5rem solid var(--verdict);
+}
+
+.chain li:not(.depth-0).last::before {
+  left: -1.9rem;
 }
 
 .chain li > * + * {
-  margin-top: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+.chain pre.copied {
+  margin-top: 0.6rem;
+}
+
+.program {
+  font-size: 1.125rem;
+}
+
+.chain li:not(.last) strong {
+  background: var(--quiet);
+  color: var(--paper);
 }
 
 .depth-0 {
@@ -495,12 +645,13 @@ dd {
 }
 
 table {
+  width: 100%;
   border-collapse: collapse;
 }
 
 th,
 td {
-  padding: 0.5rem 1.5rem 0.5rem 0;
+  padding: 0.6rem 1.5rem 0.6rem 0;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
@@ -511,27 +662,31 @@ thead th {
   font-weight: 400;
 }
 
+.warn {
+  font-weight: 700;
+}
+
 /* Signing in */
 
 .narrow {
-  padding-top: 3rem;
+  padding-top: clamp(2rem, 12vh, 8rem);
 }
 
 .narrow p {
   max-width: 60ch;
-  margin-top: 0.75rem;
+  margin-top: 1rem;
 }
 
 .login {
   display: grid;
   justify-items: start;
   gap: 0.5rem;
-  margin-top: 1.5rem;
+  margin-top: 2rem;
 }
 
 .login input {
-  width: min(24rem, 100%);
-  padding: 0.6rem 0.7rem;
+  width: min(26rem, 100%);
+  padding: 0.75rem 0.85rem;
   border: 2px solid var(--ink);
   background: var(--paper);
   color: inherit;
@@ -543,8 +698,12 @@ thead th {
   color: var(--hijack);
 }
 
+.login button {
+  margin-top: 0.75rem;
+}
+
 button {
-  padding: 0.6rem 1.1rem;
+  padding: 0.65rem 1.4rem;
   border: 2px solid var(--ink);
   background: var(--ink);
   color: var(--paper);
@@ -554,81 +713,165 @@ button {
 }
 
 button:hover {
-  background: #2c3f50;
+  background: var(--quiet);
+  border-color: var(--quiet);
 }
 
 .quiet {
-  padding: 0.35rem 0.8rem;
-  background: var(--paper);
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
   color: var(--ink);
   font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .quiet:hover {
-  background: var(--copied);
+  background: none;
+  text-decoration-thickness: 0.15em;
 }
 
-@media (max-width: 46rem) {
-  .alerts li,
+@media (max-width: 66rem) {
+  .head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .alerts li {
+    grid-template-columns: 13rem minmax(0, 1fr);
+  }
+
+  .alerts li > .picture {
+    grid-row: 1 / 3;
+  }
+
+  .alerts li > div:not(.picture) {
+    grid-column: 2;
+  }
+
+  .alerts li > .picture + div {
+    padding-bottom: 0.6rem;
+  }
+
+  .alerts li > .picture + div + div {
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 52rem) {
+  .head dl div,
   dl div {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .alerts .verdict {
-    padding-block: 0.6rem;
+  .alerts li {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    column-gap: 1rem;
   }
 
-  .alerts li > div {
-    border-left: 1px solid var(--line);
-    border-top: 0;
+  .alerts li > .picture {
+    grid-template-columns: 1fr 0.5rem 1fr;
   }
+
+  .picture.missing i:first-child {
+    margin-inline: 0 0.3rem;
+  }
+
+  .sides {
+    display: none;
+  }
+
+  .alerts {
+    margin-top: 2rem;
+  }
+
+  /* The same picture from top to bottom: the agent, the time, Windows. */
 
   .heads {
     display: none;
   }
 
-  .accounts li {
-    grid-template-columns: 1fr;
-    gap: 0.2rem;
-    padding: 0.6rem 0 0.6rem 0.9rem;
-    border-left: 3px solid var(--line);
+  .accounts {
+    padding-block: 0;
+    background: none;
   }
 
-  .accounts li > * {
+  .accounts li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+    padding: 0.7rem 1rem;
+    background: var(--panel);
+  }
+
+  .accounts li > *,
+  .accounts li > p {
     grid-column: 1;
     grid-row: auto;
+    padding-inline: 0;
     text-align: left;
   }
 
-  .accounts time,
-  .earlier {
-    display: block;
-    justify-self: start;
-    border: 0;
-    padding-inline: 0.3rem;
+  .accounts .decisive {
+    gap: 0;
+    margin-block: 0;
+    padding-inline: 0;
+    font-size: 1.125rem;
   }
 
-  .accounts li[class*="link-"] {
-    border-left-color: var(--verdict);
+  .accounts .decisive > * {
+    padding: 0.5rem 1rem;
   }
 
-  [class*="link-"] time::before,
-  [class*="link-"] time::after {
-    content: none;
+  .decisive .agent {
+    order: -1;
   }
 
-  .link-no-action .agent,
-  .link-not-known .agent {
-    justify-self: start;
+  .open .decisive .agent {
+    border-right: 4px solid var(--verdict);
+    border-bottom: 0;
+  }
+
+  .missing .decisive .agent {
+    margin: 0 1rem 0.75rem;
+  }
+
+  .day {
+    display: inline;
   }
 
   .who {
     position: static;
     clip-path: none;
-    color: var(--quiet);
+    font-weight: 400;
   }
 
   .chain li {
-    margin-left: calc(var(--depth) * 0.6rem);
+    margin-left: calc(var(--depth) * 0.9rem);
+    padding-inline: 0.9rem;
+  }
+
+  .chain li:not(.depth-0)::before {
+    content: none;
+  }
+}
+
+@media print {
+  * {
+    print-color-adjust: exact;
+  }
+
+  .top form,
+  .back {
+    display: none;
+  }
+
+  .accounts,
+  .chain li,
+  .alerts li {
+    break-inside: avoid;
+  }
+
+  h2 {
+    break-after: avoid;
   }
 }

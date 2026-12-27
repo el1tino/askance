@@ -253,16 +253,29 @@ timeline, who approved it, the process chain and the evidence quality. `askance 
 made-up files. The page only shows what the verdict code decided.
 
 **Two accounts.** The main part of an alert page puts what the agent recorded next to what
-Windows recorded, in the order of time. A line joins both sides where the agent started a
-program. The line is missing if the agent recorded no such action.
+Windows recorded, in the order of time. One row decides, and its shape shows whether both
+accounts meet. The alert list shows the same shape in small. The Windows side is always full. The
+agent's side is:
+
+| Shape | Meaning |
+|---|---|
+| Full, and joined to the other side | Both accounts fit, and the verdict is Explained |
+| A frame, joined to the other side | An action fits, but something is open |
+| A dashed hole | The agent started the program, but no action is recorded for it |
+| Empty | There is no link to the agent, or the Sysmon log has no clear record of the program |
+
+The shape follows from the verdict and the match. It decides nothing. Words always say the same,
+so nobody needs the shape or the color. The page follows the light or dark setting of the PC, and
+a test checks that all text has enough contrast in both. It can be printed for a ticket.
 
 **Recorded text is hostile.** Whoever controls the developer's PC can choose what a command, a
 program name or an alert title says. So:
 
 - Every recorded text is escaped, and the browser is told to run no scripts at all. The pages
   need none.
-- Copied text always has its own look: a blue-grey background and another font. Nothing that
+- Copied text always has its own look: a blue background and another font. Nothing that
   Askance says itself looks like that.
+- The verdict stays at the top of the page, however long a copied title is.
 - Recorded names inside a sentence of Askance get quotes if they are unusual. Recorded commands
   never stand inside a sentence.
 - Characters that nobody can see are shown as codes, such as `\u202e`.

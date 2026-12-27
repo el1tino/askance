@@ -13,7 +13,7 @@ from scene import NODE, Scene
 from starlette.routing import Mount, Route
 from starlette.testclient import TestClient
 
-from askance import demo
+from askance import demo, web
 from askance.importers import read_evidence
 from askance.importers.helpers import Helper
 from askance.records import Source
@@ -416,3 +416,50 @@ def test_the_page_says_how_many_files_there_were(tmp_path: Path) -> None:
     )
     assert sign_in(client) == 303
     assert "alert (2 files)" in re.sub(r"<[^>]*>", "", client.get("/alerts/1").text)
+
+
+def test_the_list_and_the_alert_page_show_the_same_picture(client: TestClient) -> None:
+    assert sign_in(client) == 303
+    listed = re.findall(r'class="picture (\w+)"', client.get("/").text)
+    assert listed == ["missing", "nothing", "open", "fits"]
+    for number, shape in enumerate(("fits", "open", "missing", "nothing"), start=1):
+        page = client.get(f"/alerts/{number}").text
+        assert f'<section class="{shape}">\n<h2>Two accounts' in page
+        assert page.count(" decisive") == 1
+
+
+def test_a_changeable_file_stands_out(show: Open) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().action("npm test", 900).program)
+    assert '<td class="warn">' not in show(scene).get("/alerts/1").text
+    scene.protected.discard(Source.SYSMON)
+    assert show(scene).get("/alerts/1").text.count('<td class="warn">changeable</td>') == 1
+
+
+def colors(css: str) -> dict[str, str]:
+    return dict(re.findall(r"--([\w-]+): (#[0-9a-f]{6});", css))
+
+
+def contrast(one: str, two: str) -> float:
+    """As the web accessibility guidelines (WCAG) define it."""
+
+    def light(color: str) -> float:
+        parts = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    low, high = sorted((light(one), light(two)))
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_all_text_is_easy_to_read(scheme: str) -> None:
+    css = (Path(web.__file__).parent / "static" / "askance.css").read_text("utf-8")
+    bright, dark = css.split("(prefers-color-scheme: dark)")
+    color = colors(bright) if scheme == "light" else colors(bright) | colors(dark)
+    verdicts = ("explained", "review", "hijack", "not-explained")
+    pairs = [("ink", "copied"), ("paper", "ink"), ("paper", "quiet")]
+    pairs += [(text, on) for text in ("ink", "quiet", *verdicts) for on in ("paper", "panel")]
+    pairs += [("on-verdict", verdict) for verdict in verdicts]
+    assert len(color) == 12
+    assert {pair for pair in pairs if contrast(color[pair[0]], color[pair[1]]) < 4.5} == set()

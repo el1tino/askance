@@ -1,5 +1,6 @@
 """What the pages show: the short answer, the timeline and the two accounts."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ from askance.importers import read_evidence
 from askance.importers.helpers import Helper
 from askance.records import Evidence
 from askance.verdict import Judgement, Verdict, judge
-from askance.web.view import Row, Step, approval, meaning, timeline, trail, urgency
+from askance.web.view import Row, Step, approval, meaning, picture, timeline, trail, urgency
 
 
 def look(scene: Scene, folder: Path) -> tuple[Judgement, Evidence]:
@@ -268,3 +269,41 @@ def test_an_alert_about_the_agent_itself_is_not_called_unrelated(tmp_path: Path)
     evidence = read_evidence(scene.save(tmp_path), scene.protected)
     [finding] = judge(evidence.alerts[0], evidence, {"claude.exe"}).findings
     assert approval(finding) == "Does not apply. This is the agent itself, not one action."
+
+
+# The picture: do both accounts meet?
+
+
+def drawn(scene: Scene, tmp_path: Path) -> str:
+    return picture(look(scene, tmp_path)[0])
+
+
+def test_the_four_stories_have_four_pictures() -> None:
+    evidence = demo.read()
+    found = [picture(judge(alert, evidence, {demo.AGENT})) for alert in evidence.alerts]
+    assert found == ["fits", "open", "missing", "nothing"]
+
+
+def test_only_an_explained_alert_looks_complete(tmp_path: Path) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().action("npm test", 900).program)
+    assert drawn(scene, tmp_path) == "fits"
+    scene.protected.clear()  # Both accounts still fit, but the files can have been changed.
+    assert drawn(scene, tmp_path) == "open"
+
+
+def test_the_picture_of_an_alert_is_that_of_its_most_cautious_process(tmp_path: Path) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    scene.flag(agent.action("npm test", 900).program)
+    scene.flag(agent.shell("node x.js", 1500))
+    assert drawn(scene, tmp_path) == "missing"
+
+
+def test_an_alert_with_a_problem_of_its_own_never_looks_complete(tmp_path: Path) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().action("npm test", 900).program)
+    judgement, _ = look(scene, tmp_path)
+    whole = replace(judgement, verdict=Verdict.NOT_EXPLAINED, reasons=("x",))
+    assert picture(whole) == "open"
+    assert picture(replace(whole, findings=())) == "nothing"

@@ -1,25 +1,32 @@
 {% extends "base.html" %}
-{% from "macros.html" import recorded, short, times %}
+{% from "macros.html" import picture, recorded, short, times %}
 {% block title %}Alerts{% endblock %}
 {% block content %}
 <main>
 <h1>{{ listed | length }} {{ "alert" if listed | length == 1 else "alerts" }}</h1>
 {% if stories %}
-<p>This is a demo with made-up files. Microsoft's harmless Defender test was run in four ways. The four alerts look the same.</p>
-{% else %}
-<p>The most urgent ones come first.</p>
+<p class="lead">This is a demo with made-up files. Microsoft's harmless Defender test was run in four ways. The four alerts look the same.</p>
+{% elif listed | length > 1 %}
+<p class="lead">The most urgent ones come first.</p>
 {% endif %}
 {% for gap in gaps %}
-<p><strong>Check the alert file:</strong> {{ recorded(gap.show()) }}.</p>
+<p class="lead"><strong>Check the alert file:</strong> {{ recorded(gap.show()) }}.</p>
 {% endfor %}
+<div class="sides" aria-hidden="true"><p>The agent</p><p>Windows</p></div>
 <ol class="alerts">
 {% for number, judgement in listed %}
 {% set alert = judgement.alert %}
 <li class="{{ judgement.verdict.name | lower }}">
+{{ picture(view.picture(judgement)) }}
+<div>
 <p class="verdict">{{ judgement.verdict.value }}</p>
+<p>{{ view.meaning(judgement) }}</p>
+{% if alert.alert_id in stories %}
+<p class="story"><strong>What really happened:</strong> {{ stories[alert.alert_id] }}</p>
+{% endif %}
+</div>
 <div>
 <h2><a href="/alerts/{{ number }}">{{ short(alert.title) if alert.title else "Alert without a title" }}</a></h2>
-<p>{{ view.meaning(judgement) }}</p>
 <p class="facts">
 {% if alert.processes %}
 {% if alert.processes[0].computer %}On {{ short(alert.processes[0].computer) }}, started {% else %}Started {% endif %}
@@ -28,9 +35,6 @@
 No process is named
 {% endif %}
 </p>
-{% if alert.alert_id in stories %}
-<p class="story"><strong>What really happened:</strong> {{ stories[alert.alert_id] }}</p>
-{% endif %}
 </div>
 </li>
 {% endfor %}

@@ -79,6 +79,23 @@ def urgency(judgement: Judgement) -> int:
     return -CAUTION.index(judgement.verdict)
 
 
+def picture(judgement: Judgement) -> str:
+    """The picture of an alert is that of its most cautious process."""
+    if not judgement.findings:
+        return "nothing"
+    worst = max(judgement.findings, key=lambda finding: CAUTION.index(finding.verdict))
+    return shape(worst.match, judgement.verdict)
+
+
+def shape(found: Match, verdict: Verdict) -> str:
+    """How the agent's side looks next to what Windows recorded."""
+    if found.link in (Link.NO_AGENT, Link.NOT_RECORDED):
+        return "nothing"
+    if found.link is Link.NO_ACTION:
+        return "missing"
+    return "fits" if verdict is Verdict.EXPLAINED else "open"
+
+
 def timeline(finding: Finding, alert: Alert, evidence: Evidence) -> list[Row]:
     rows = [*_agent(finding, evidence), *_windows(finding, evidence)]
     times = [row.time for row in rows if row.time is not None]
