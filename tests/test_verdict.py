@@ -217,6 +217,78 @@ def test_a_hijack_names_the_hooks_that_were_running(judge: Judge) -> None:
     assert "project folder" in text
 
 
+def test_many_hooks_are_counted_and_not_all_listed(judge: Judge) -> None:
+    """Whoever controls the developer's PC can send thousands of false events."""
+    scene = Scene()
+    agent = scene.agent()
+    for number in range(300):
+        agent.event("hook_execution_start", 800, hook_event=f"Stop{number}", num_hooks="1")
+        agent.event("hook_execution_start", 800, hook_event="Again", num_hooks="1")
+    scene.flag(agent.shell("node x.js", 900))
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.HIJACK
+    assert len(finding.reasons) < 10
+    text = " ".join(finding.reasons)
+    assert text.count("Again hooks") == 1
+    assert "The agent was running 296 more kinds of hooks then." in text
+
+
+def many_actions(**changes: str) -> Scene:
+    scene = Scene()
+    agent = scene.agent()
+    shell = agent.action("npm test", 900, lasts=60).program
+    for _ in range(300):
+        agent.action("npm test", 900, lasts=60, starts_shell=False, **changes)  # type: ignore[arg-type]
+    scene.flag(shell)
+    return scene
+
+
+def test_many_fitting_actions_are_counted_and_not_all_listed(judge: Judge) -> None:
+    scene = many_actions(source="config")
+    last = scene.agents[0].action("npm test", 900, lasts=None, starts_shell=False)
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.REVIEW
+    assert len(finding.reasons) < 15
+    text = " ".join(finding.reasons)
+    assert "302 recorded actions could have started it." in text
+    assert "There are 295 more reasons like these, about other actions." in text
+    # The first of each kind is always shown, wherever it stands.
+    assert f"Action {last.action_id}: the telemetry shows no result" in text
+
+
+def test_many_actions_with_problems_are_counted_and_not_all_listed(judge: Judge) -> None:
+    scene = many_actions()
+    for action in scene.agents[0].actions[1:]:
+        action.decision.lost = True
+        action.decision.number = 0
+    scene.agents[0].events = [e for e in scene.agents[0].events if not e.lost]
+    [finding] = judge(scene).findings
+    assert finding.verdict is Verdict.NOT_EXPLAINED
+    assert len(finding.missing) < 10
+    assert "There are 295 more problems like these, with other actions." in " ".join(
+        finding.missing
+    )
+
+
+def test_a_name_that_no_program_in_the_log_has_is_noticed(tmp_path: Path) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().shell("node x.js", 900))
+    evidence = read_evidence(scene.save(tmp_path), scene.protected)
+    right = judge_alert(evidence.alerts[0], evidence, {"claude.exe"})
+    assert right.verdict is Verdict.HIJACK
+    wrong = judge_alert(evidence.alerts[0], evidence, {"claud.exe"})
+    assert wrong.verdict is Verdict.NOT_EXPLAINED
+    text = "The Sysmon log shows no program named claud.exe. Is that the name of the agent?"
+    assert text in wrong.findings[0].missing
+
+
+def test_the_name_of_the_agent_is_no_question_if_it_ran(judge: Judge) -> None:
+    scene = Scene()
+    scene.agent()
+    scene.flag(scene.start(NODE, "node x.js", at=905))
+    assert "no program named" not in " ".join(judge(scene).findings[0].missing)
+
+
 def test_a_hook_that_ran_at_another_time_is_not_named(judge: Judge) -> None:
     scene = Scene()
     agent = scene.agent()

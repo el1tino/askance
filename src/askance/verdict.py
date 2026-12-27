@@ -25,6 +25,7 @@ from askance.records import (
     ProcessStart,
     Source,
     few_gaps,
+    first_of_each,
     show_time,
 )
 from askance.text import quote
@@ -113,7 +114,7 @@ def _judge_process(
         verdict, reasons, holes = _agent_itself(found.chain[0], evidence, agent_names)
         return finding(Verdict.NOT_EXPLAINED if conflicts else verdict, reasons, holes)
     if child is None:
-        return finding(Verdict.NOT_EXPLAINED, *_no_agent(found, evidence))
+        return finding(Verdict.NOT_EXPLAINED, *_no_agent(found, evidence, agent_names))
 
     if Source.TELEMETRY in evidence.missing:
         reason = f"The agent started {program_name(child)}, but nothing shows what the agent did."
@@ -227,11 +228,28 @@ def _agent_itself(
     )
 
 
-def _no_agent(found: Match, evidence: Evidence) -> tuple[list[str], list[str]]:
+def no_such_agent(evidence: Evidence, agent_names: Collection[str]) -> str | None:
+    """A wrong name would make every action of the agent look like that of another program."""
+    names = {
+        ntpath.basename(image).lower()
+        for process in evidence.processes
+        for image in (process.image, process.parent_image)
+    }
+    if not evidence.processes or not names.isdisjoint(agent_names):
+        return None
+    name = _list(quote(name) for name in sorted(agent_names))
+    return f"The Sysmon log shows no program named {name}. Is that the name of the agent?"
+
+
+def _no_agent(
+    found: Match, evidence: Evidence, agent_names: Collection[str]
+) -> tuple[list[str], list[str]]:
     last = found.chain[-1]
     top = ntpath.basename(found.trail_ends_at or "")
     top = quote(top) if top else "an unknown program"
     missing = [f"The Sysmon log does not show what started {top}."]
+    if wrong_name := no_such_agent(evidence, agent_names):
+        missing.append(wrong_name)
     # Its record may be in a gap. Nobody knows when it started, only that it was earlier.
     earlier = gaps_between(evidence, Source.SYSMON, None, last.started)
     missing += _show_gaps(Source.SYSMON, (gap for gap in earlier if not gap.wrong_times))
@@ -259,11 +277,15 @@ def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[s
         return Verdict.NOT_EXPLAINED, [reason], holes
 
     reasons = [f"{started}, but no recorded action fits. The telemetry covers this time."]
-    for run in hooks_running(child, evidence):
-        where = _list(run.set_in) or "an unknown place"
+    kinds = dict.fromkeys((run.event, run.set_in) for run in hooks_running(child, evidence))
+    shown, more = first_of_each(kinds, lambda _: "hooks")
+    for event, set_in in shown:
+        where = _list(set_in) or "an unknown place"
         reasons.append(
-            f"The agent was running {quote(run.event)} hooks then. They are set in: {where}."
+            f"The agent was running {quote(event)} hooks then. They are set in: {where}."
         )
+    if more:
+        reasons.append(f"The agent was running {more:,} more kinds of hooks then.")
     reasons.append(
         "This can also be a command a person typed with ! inside the agent, or a helper "
         "that is not on the list of known helpers."
@@ -283,6 +305,21 @@ def hooks_running(child: ProcessStart, evidence: Evidence) -> Iterator[HookRun]:
 
 
 # A recorded action
+
+
+def few_actions(found: Match) -> tuple[list[AgentAction], str | None]:
+    """The first actions that fit, and a sentence about the others."""
+    shown, more = first_of_each(found.candidates, lambda action: action.approval)
+    actions = "action" if more == 1 else "actions"
+    return shown, f"{more:,} more recorded {actions} could have started it." if more else None
+
+
+def _few(told: Iterable[tuple[str, str]], others: str) -> Iterator[str]:
+    """``told`` holds the kind of each sentence and the sentence."""
+    shown, more = first_of_each(told, lambda sentence: sentence[0])
+    yield from (sentence for _, sentence in shown)
+    if more:
+        yield f"There {'is' if more == 1 else 'are'} {more:,} more {others}."
 
 
 def _what_happened(found: Match, child: ProcessStart) -> Iterator[str]:
@@ -307,11 +344,14 @@ def _check_evidence(
 ) -> None:
     """Do the files cover the whole time, from the decision to the flagged process?"""
     times = [child.started, found.chain[0].started]
+    problems = []
     for action in found.candidates:
         times += (time for time in (action.opened, action.closed) if time is not None)
-        case.missing += (f"Action {quote(action.action_id)}: {note}." for note in action.notes)
-        if action.approval is None and not action.notes:
-            case.missing.append(f"Action {quote(action.action_id)}: no record of who allowed it.")
+        notes = action.notes
+        if action.approval is None and not notes:
+            notes = ("no record of who allowed it",)
+        problems += [(note, f"Action {quote(action.action_id)}: {note}.") for note in notes]
+    case.missing += _few(problems, "problems like these, with other actions")
     for source in (Source.TELEMETRY, Source.SYSMON):
         case.missing += _holes(evidence, source, child.computer, min(times), max(times))
 
@@ -338,19 +378,21 @@ def _check_action(case: _Case, found: Match, child: ProcessStart, evidence: Evid
     if not is_usual_shell(child.image):
         case.doubts.append(f"This shell is not in one of the usual folders: {quote(child.image)}")
 
-    known: tuple[str, ...] = ()
+    known: set[str] = set()
+    doubts = []
     for action in found.candidates:
         name = f"Action {quote(action.action_id)}"
         if action.approval in (Approval.AUTOMATIC, Approval.UNCLEAR):
             source = f" ({quote(action.decided_by)})" if action.decided_by else ""
-            case.doubts.append(f"{name}: {action.approval.value}{source}.")
+            doubts.append((action.approval.value, f"{name}: {action.approval.value}{source}."))
         if action.closed is None:
-            case.doubts.append(
-                f"{name}: the telemetry shows no result, so it may still be running."
-            )
+            no_result = "the telemetry shows no result, so it may still be running"
+            doubts.append((no_result, f"{name}: {no_result}."))
         if action.sensitive:
-            case.doubts.append(f"{name} matches the sensitive list: {_list(action.sensitive)}.")
-            known += action.sensitive
+            places = _list(action.sensitive)
+            doubts.append((places, f"{name} matches the sensitive list: {places}."))
+            known.update(action.sensitive)
+    case.doubts += _few(doubts, "reasons like these, about other actions")
     case.doubts += _sensitive_programs(child, evidence, known)
 
 

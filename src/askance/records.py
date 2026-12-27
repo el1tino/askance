@@ -4,7 +4,7 @@ A field is empty (None) when the source does not say, or when sources disagree.
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -55,7 +55,27 @@ class Gap:
         return f"{self.reason}{where}"
 
 
-_MOST_GAPS = 5
+_FIRST = 5
+
+
+def first_of_each[Item](
+    items: Iterable[Item], kind: Callable[[Item], object]
+) -> tuple[list[Item], int]:
+    """The first items and the first of each kind, and how many others there are.
+
+    Thousands of the same kind would bury everything else.
+    """
+    shown: list[Item] = []
+    kinds: set[object] = set()
+    more = 0
+    for item in items:
+        this = kind(item)
+        if len(shown) < _FIRST or this not in kinds:
+            shown.append(item)
+        else:
+            more += 1
+        kinds.add(this)
+    return shown, more
 
 
 def few_gaps(source: Source, gaps: Iterable[Gap]) -> tuple[list[Gap], str | None]:
@@ -64,16 +84,7 @@ def few_gaps(source: Source, gaps: Iterable[Gap]) -> tuple[list[Gap], str | None
     A log that was filtered when it was saved has a gap after almost every record. Thousands
     of them would bury everything else, also the one that says Sysmon was stopped.
     """
-    shown: list[Gap] = []
-    kinds: set[str] = set()
-    more = 0
-    for gap in gaps:
-        kind = re.sub(r"[\d,]+", "", gap.reason)
-        if len(shown) < _MOST_GAPS or kind not in kinds:
-            shown.append(gap)
-        else:
-            more += 1
-        kinds.add(kind)
+    shown, more = first_of_each(gaps, lambda gap: re.sub(r"[\d,]+", "", gap.reason))
     if not more:
         return shown, None
     amount = "is 1 more gap" if more == 1 else f"are {more:,} more gaps"

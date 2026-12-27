@@ -2,6 +2,7 @@
 
 import base64
 from subprocess import list2cmdline
+from time import perf_counter
 
 import pytest
 
@@ -193,3 +194,21 @@ def test_only_an_administrator_can_change_the_usual_shell_folders(image: str, us
 )
 def test_the_alert_and_the_log_show_the_same_arguments(alert: str, log: str, same: bool) -> None:
     assert same_arguments(alert, log, r"C:\Program Files\nodejs\node.exe") is same
+
+
+@pytest.mark.parametrize("start", ["powershell -NoProfile -Command", "powershell -Command", "x"])
+def test_a_long_line_is_not_taken_apart_again_for_every_action(start: str) -> None:
+    # Whoever controls the developer's PC can record thousands of actions at one time.
+    line = f'{start} "{"echo a; " * 3700}" {"b " * 200}'
+    begin = perf_counter()
+    for number in range(1000):
+        compare(f"echo {number}", POWERSHELL, line)
+    assert perf_counter() - begin < 1
+
+
+@pytest.mark.parametrize("command", ["two words", "one", "a b"])
+def test_a_command_is_not_found_across_two_arguments(command: str) -> None:
+    # Only a whole argument, or the line as it stands, can hold the command.
+    assert compare(command, "x.exe", 'x.exe "one two" "words a" "b"') is (
+        Text.UNKNOWN if command == "one" else Text.DIFFERENT
+    )

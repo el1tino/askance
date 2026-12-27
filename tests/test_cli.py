@@ -74,6 +74,62 @@ def test_a_filtered_log_does_not_flood_the_terminal(
     assert "save the whole log" in out
 
 
+def test_a_file_name_cannot_control_the_terminal(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if sys.platform == "win32":
+        pytest.skip("Windows does not allow such a name")
+    hooks = tmp_path / "hooks\x1b[2J\u202e.jsonl"
+    hooks.write_text("{oops", "utf-8")
+    main(["inspect", *FILES, "--hooks", str(hooks), str(hooks)])
+    out = capsys.readouterr().out
+    assert r"GAP: line 1 of hooks\x1b[2J\u202e.jsonl cannot be read" in out
+    assert "\x1b" not in out and "\u202e" not in out
+
+
+@pytest.mark.parametrize("command", ["inspect", "verdict"])
+def test_a_wrong_name_of_the_agent_is_noticed(
+    capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    text = "The Sysmon log shows no program named claud.exe. Is that the name of the agent?"
+    main([command, *FILES[:-1], "claud"])
+    assert text in capsys.readouterr().out
+    main([command, *FILES])
+    assert "no program named" not in capsys.readouterr().out
+    main([command, *FILES[:4], "--agent", "claud"])
+    assert "no program named" not in capsys.readouterr().out
+
+
+def test_stopping_while_files_are_read_is_no_crash(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def stopped(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("askance.cli.read_evidence", stopped)
+    with pytest.raises(SystemExit) as end:
+        main(["verdict", *FILES])
+    assert end.value.code == 130
+    assert capsys.readouterr().err == "Stopped.\n"
+
+
+@pytest.mark.parametrize("command", ["inspect", "verdict"])
+def test_many_fitting_actions_do_not_flood_the_terminal(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, command: str
+) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    scene.flag(agent.action("npm test", 900, lasts=60).program)
+    for _ in range(300):
+        agent.action("npm test", 900, lasts=60, starts_shell=False)
+    files = scene.save(tmp_path)
+    given = [part for source, path in files.items() for part in (f"--{source.value}", str(path))]
+    main([command, *given])
+    out = capsys.readouterr().out
+    assert len(out.splitlines()) < 50
+    assert "296 more recorded actions could have started it" in out
+
+
 def test_inspect_shows_files_marks_and_links(capsys: pytest.CaptureFixture[str]) -> None:
     main(["inspect", *FILES, "--protected", "sysmon"])
     out = capsys.readouterr().out

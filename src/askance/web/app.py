@@ -19,7 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from askance.records import NEEDED, Evidence, Source, few_gaps, show_time
 from askance.text import LONGEST, pieces
-from askance.verdict import defender_shows, judge
+from askance.verdict import defender_shows, few_actions, judge
 from askance.web import view
 
 _HERE = Path(__file__).parent
@@ -32,6 +32,11 @@ _HEADERS = {
     "Cache-Control": "no-store",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
+}
+_PROBLEMS = {
+    404: "There is no such page",
+    405: "This page can only be opened, not used in another way",
+    413: "This is too long for a password",
 }
 _Next = Callable[[Request], Awaitable[Response]]
 
@@ -97,7 +102,8 @@ def create_app(
 
     @app.exception_handler(AnyHTTPException)
     async def problem(request: Request, error: AnyHTTPException) -> Response:
-        return page(request, "problem.html", error.status_code)
+        what = _PROBLEMS.get(error.status_code, "This did not work")
+        return page(request, "problem.html", error.status_code, what=what)
 
     # The last one added runs first.
 
@@ -149,5 +155,6 @@ def _templates(evidence: Evidence, stories: Mapping[str, str]) -> Jinja2Template
         "longest": LONGEST,
         "defender_shows": defender_shows,
         "few_gaps": few_gaps,
+        "few_actions": few_actions,
     }
     return Jinja2Templates(env=env)

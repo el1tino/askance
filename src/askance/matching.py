@@ -74,14 +74,17 @@ def match(
         if (
             ntpath.basename(process.parent_image).lower() in agent_names
             and process.guid != child.guid
+            and not process.command_line_cut  # Then no text counts as the same.
             and same_computer(process.computer, child.computer)
         ):
             others[inner_command(process.image, process.command_line)].append(process)
+    for same_command in others.values():
+        same_command.sort(key=lambda process: process.started)
 
     def has_other_shell(action: AgentAction) -> bool:
-        if action.command is None or action.opened is None:
-            return False  # Then no text counts as the same.
-        same_command = others.get(normalize(action.command), ())
+        if action.command is None:
+            return False
+        same_command = _in_time(others.get(normalize(action.command), []), action)
         return any(_fit(action, other) is Text.SAME for other in same_command)
 
     # One action starts one shell. If that shell is another process, then a text that only

@@ -724,6 +724,55 @@ def test_a_process_without_id_or_time_is_noted_not_guessed(save: Save) -> None:
     assert found.notes == ("1 process in the alert has no process ID or start time",)
 
 
+def device(name: str, **changes: Any) -> dict[str, Any]:
+    kind = "#microsoft.graph.security.deviceEvidence"
+    return {"@odata.type": kind, "deviceDnsName": name} | changes
+
+
+SEVERAL = "the alert names several computers, and not which one a process ran on"
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        (device("dev-pc.example.com"), device("other-pc.example.com")),
+        (device("other-pc.example.com"), device("dev-pc.example.com")),
+        (device("a", mdeDeviceId=None), device("b")),
+    ],
+)
+def test_a_process_is_not_given_to_one_of_several_computers(
+    save: Save, one: Any, other: Any
+) -> None:
+    text = json.dumps(alert(evidence=[one, other, process_evidence()]))
+    [found] = read_alerts(save(text)).records
+    assert found.processes[0].computer is None
+    assert found.notes == (SEVERAL,)
+
+
+def test_an_id_that_stands_for_two_computers_is_not_used(save: Save) -> None:
+    devices = [device("a", mdeDeviceId="1"), device("b", mdeDeviceId="1")]
+    devices.append(device("c", mdeDeviceId="2"))
+    first, second = process_evidence(mdeDeviceId="1"), process_evidence(mdeDeviceId="2")
+    [found] = read_alerts(save(json.dumps(alert(evidence=[*devices, first, second])))).records
+    assert [process.computer for process in found.processes] == [None, "c"]
+    assert found.notes == (SEVERAL,)
+
+
+def test_several_computers_are_no_problem_if_each_has_an_id(save: Save) -> None:
+    devices = [device("a", mdeDeviceId="1"), device("b", mdeDeviceId="2")]
+    evidence = [*devices, process_evidence(mdeDeviceId="1")]
+    [found] = read_alerts(save(json.dumps(alert(evidence=evidence)))).records
+    assert found.processes[0].computer == "a"
+    assert found.notes == ()
+
+
+def test_the_short_and_the_long_name_are_one_computer(save: Save) -> None:
+    devices = [device("DEV-PC"), device("dev-pc.example.com")]
+    [found] = read_alerts(save(json.dumps(alert(evidence=[*devices, process_evidence()])))).records
+    assert found.processes[0].computer in {"DEV-PC", "dev-pc.example.com"}
+    assert found.notes == ()
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
@@ -1036,6 +1085,28 @@ def test_planted_secrets_are_gone_from_everything_that_was_read(
     assert evidence.actions[0].command == "deploy --password [secret-1]"
     assert evidence.processes[0].command_line == "echo [secret-1]"
     assert evidence.alerts[0].title == "Someone used [secret-1]"
+
+
+def test_a_planted_secret_cannot_blank_out_what_askance_says(
+    files: dict[Source, Path], save: Save
+) -> None:
+    planted = "x.exe --password records --token Sysmon --secret missing --api-key medium"
+    planted += " --pwd process --auth-key action --account-key decision"
+    files[Source.ALERT] = save(
+        json.dumps(alert(process_evidence(), process_evidence(processId=None))), "alert"
+    )
+    files[Source.TELEMETRY] = save(telemetry_line(result()), "t")
+    files[Source.SYSMON] = save(
+        sysmon_file(sysmon_event(1, CommandLine=planted), sysmon_event(4, 9)), "s"
+    )
+    evidence = read_evidence(files)
+    assert evidence.secrets_removed == 7
+    [sysmon] = [file for file in evidence.files if file.source is Source.SYSMON]
+    assert [gap.reason for gap in sysmon.gaps] == ["2 Sysmon records are missing"]
+    [found] = evidence.alerts
+    assert found.severity == "medium"
+    assert found.notes == ("1 process in the alert has no process ID or start time",)
+    assert evidence.actions[0].notes == ("there is no decision for this action",)
 
 
 def test_no_half_secret_is_left_where_a_long_command_is_shortened(

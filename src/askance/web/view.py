@@ -15,6 +15,7 @@ from askance.records import (
     ProcessStart,
     Source,
     few_gaps,
+    first_of_each,
 )
 from askance.text import quote
 from askance.verdict import (
@@ -22,6 +23,7 @@ from askance.verdict import (
     Finding,
     Judgement,
     Verdict,
+    few_actions,
     gaps_between,
     hooks_running,
     program_name,
@@ -127,9 +129,12 @@ def _gaps(source: Source, gaps: Iterable[Gap]) -> Iterator[Row]:
 def _agent(finding: Finding, evidence: Evidence) -> Iterator[Row]:
     found = finding.match
     if found.link is Link.NO_ACTION and found.agent_child is not None:
-        for run in hooks_running(found.agent_child, evidence):
+        shown, more = first_of_each(hooks_running(found.agent_child, evidence), lambda _: "hooks")
+        for run in shown:
             yield Row(run.started, agent=f"The agent runs {quote(run.event)} hooks")
-    for action in found.candidates:
+        if more:
+            yield Row(shown[-1].started, agent=f"The agent runs {more:,} more hooks")
+    for action in few_actions(found)[0]:
         name = quote(action.action_id)
         if action.opened is not None:
             yield Row(action.opened, agent=_APPROVAL[action.approval].format(name))

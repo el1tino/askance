@@ -58,6 +58,21 @@ COMMANDS = [
     "mysql -u root -p{} shop",
     "net user dev {} /add",
     "plink -pw {} example.com",
+    "docker login -u dev -p {} ghcr.io",
+    "az login --service-principal -u app -p {} --tenant example.com",
+    "az acr login -n x -u dev -p {}",
+    "twine upload -u dev -p {} dist/*",
+    "sqlcmd -S . -U dev -P {} -Q x",
+    "net use Z: '\\\\srv\\share' /user:dev {}",
+    "net use '\\\\srv\\share' {} /user:dev",
+    "redis-cli -h db -a {} ping",
+    "7z x a.zip -p{}",
+    "psexec '\\\\pc' -u dev -p {} cmd",
+    "schtasks /create /tn x /ru dev /rp {} /tr y",
+    "openssl rsa -in a.pem -passin pass:{}",
+    "smbclient //srv/share -U dev%{}",
+    "git clone https://{}@example.com/x.git",
+    "kubectl create secret generic x --from-literal=pw={}",
 ]
 
 
@@ -202,6 +217,22 @@ def test_a_short_secret_is_removed_only_as_a_whole_word() -> None:
         "deploy --password /c/Users/dev/.aws/credentials",
         "TOKEN=$(gh auth token) npm publish",
         "deploy --use-token --dry-run",
+        "ssh -p 2222 dev@example.com",
+        "mkdir -p src/deep",
+        "docker run -p 8080:8080 nginx",
+        "docker login ghcr.io && docker run -p 8080:8080 nginx",
+        "docker login -u dev --password-stdin",
+        "net use",
+        "net use Z: /delete",
+        r"net use Z: \\srv\share /persistent:yes",
+        r"net use Z: \\srv\share /user:dev /persistent:yes",
+        r"net use \\srv\share && dir",
+        "7z x a.zip -oout",
+        "schtasks /query /tn build",
+        "git clone https://github.com/dev/project.git",
+        "git clone https://dev@dev.azure.com/dev/project",
+        "git clone ssh://git@example.com/dev/project.git",
+        "kubectl create secret generic x --from-file=settings.txt",
     ],
 )
 def test_what_is_not_a_secret_stays_readable(command: str) -> None:
@@ -209,6 +240,20 @@ def test_what_is_not_a_secret_stays_readable(command: str) -> None:
     remover.learn(command)
     assert remover.clean(command) == command
     assert remover.count == 0
+
+
+@pytest.mark.parametrize(
+    "part",
+    [
+        *("docker login ", "az login ", "sqlcmd ", "net use ", "net use a \\\\a ", "redis-cli "),
+        *("7z ", "psexec ", "schtasks ", "smbclient ", "://a", "://", "--from-literal=", " -U a%"),
+    ],
+)
+def test_a_hostile_text_does_not_stall_the_search(part: str) -> None:
+    text = part * (30_000 // len(part))
+    begin = perf_counter()
+    SecretRemover().learn(text)
+    assert perf_counter() - begin < 1
 
 
 def test_many_different_secrets_do_not_stall_the_search() -> None:

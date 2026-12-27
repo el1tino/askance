@@ -18,12 +18,20 @@ from askance.importers.helpers import read_helpers
 from askance.matching import Link, Match, match
 from askance.records import NEEDED, Evidence, Source, SourceFile, few_gaps, show_time
 from askance.text import safe
-from askance.verdict import Finding, defender_shows, judge
+from askance.verdict import Finding, defender_shows, few_actions, judge, no_such_agent
 
 _LARGE = 10_000_000  # Bytes. Reading more takes several seconds.
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    try:
+        _run(argv)
+    except KeyboardInterrupt:  # Somebody pressed Ctrl+C.
+        print("Stopped.", file=sys.stderr)
+        raise SystemExit(130) from None
+
+
+def _run(argv: Sequence[str] | None) -> None:
     parser = argparse.ArgumentParser(
         prog="askance",
         description="Was this Defender alert caused by an AI coding agent, and was it expected?",
@@ -200,15 +208,20 @@ def _finding(finding: Finding, *, alone: bool) -> Iterator[str]:
         yield f"  - Defender shows this command line: {safe(other)}"
     if finding.match.trail_ends_at:
         yield f"  - Started by {safe(finding.match.trail_ends_at)}"
-    for action in finding.match.candidates:
+    actions, others = few_actions(finding.match)
+    for action in actions:
         yield f"  - {safe(f'Action {action.action_id}, {action.tool}: {action.command}')}"
         opened = show_time(action.opened) if action.opened else "no record"
         closed = show_time(action.closed) if action.closed else "no record"
         yield safe(f"    allowed {opened} by {action.decided_by}, finished {closed}")
+    if others:
+        yield f"  - {others}"
 
 
 def _report(evidence: Evidence, agent: str) -> Iterator[str]:
     yield from _files(evidence)
+    if wrong_name := no_such_agent(evidence, {agent}):
+        yield f"\n{wrong_name}"
 
     for alert in evidence.alerts:
         yield f"\nAlert {safe(alert.alert_id)}: {safe(alert.title)}"
@@ -245,7 +258,7 @@ def _file(file: SourceFile) -> Iterator[str]:
     covered = f", {show_time(first)} to {show_time(last)}" if first and last else ""
     yield f"  {file.source.value:<10} {mark}, {count(file.records, 'record')}{covered}"
     shown, others = few_gaps(file.source, file.gaps)
-    yield from (f"  {'':<10} GAP: {gap.show()}" for gap in shown)
+    yield from (f"  {'':<10} GAP: {safe(gap.show())}" for gap in shown)
     if others:
         yield f"  {'':<10} {others}"
 
@@ -257,7 +270,10 @@ def _link(found: Match) -> Iterator[str]:
         yield f"  Started by: {safe(' < '.join([*programs, top]))}"
     if not found.candidates:
         yield f"  Link: {found.link.value}"
-    for action in found.candidates:
+    actions, others = few_actions(found)
+    for action in actions:
         command = safe(action.command) if action.command is not None else "command not known"
         yield f"  Link: {found.link.value}: {safe(action.action_id)}: {command}"
         yield from (f"  Note: {safe(note)}" for note in action.notes)
+    if others:
+        yield f"  {others}"

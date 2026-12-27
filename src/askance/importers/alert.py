@@ -1,6 +1,8 @@
 """Read Microsoft Defender alerts saved as JSON, in the form Microsoft Graph returns."""
 
 import json
+from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -66,13 +68,7 @@ def _alert(item: dict[str, Any]) -> Alert:
             "its evidence was cut off when the file was saved. "
             "In PowerShell, use ConvertTo-Json -Depth 20"
         )
-    devices = {
-        optional_text(part.get("mdeDeviceId")): optional_text(
-            part.get("deviceDnsName") or part.get("hostName")
-        )
-        for part in evidence
-        if part.get("@odata.type") == _DEVICE
-    }
+    devices = _devices(part for part in evidence if part.get("@odata.type") == _DEVICE)
     processes = [part for part in evidence if part.get("@odata.type") == _PROCESS]
     usable = [
         part for part in processes if part.get("processId") and part.get("processCreationDateTime")
@@ -82,6 +78,8 @@ def _alert(item: dict[str, Any]) -> Alert:
         what = "1 process" if left_out == 1 else f"{left_out} processes"
         has = "has" if left_out == 1 else "have"
         notes.append(f"{what} in the alert {has} no process ID or start time")
+    if any(len(devices[_device_id(part)]) > 1 for part in usable):
+        notes.append("the alert names several computers, and not which one a process ran on")
     created = item.get("createdDateTime")
     return Alert(
         alert_id=optional_text(item.get("id")),
@@ -104,14 +102,30 @@ def _texts(item: dict[str, Any], name: str) -> list[str]:
     return [value for value in values if isinstance(value, str)]
 
 
-def _process(part: dict[str, Any], devices: dict[str | None, str | None]) -> FlaggedProcess:
+def _device_id(part: dict[str, Any]) -> str | None:
+    return optional_text(part.get("mdeDeviceId"))
+
+
+def _devices(parts: Iterable[dict[str, Any]]) -> dict[str | None, dict[str, str]]:
+    """The names of the computers that each ID stands for. It should be one, but an alert can
+    also leave the IDs out. A short and a long name can mean the same computer."""
+    devices: dict[str | None, dict[str, str]] = defaultdict(dict)
+    for part in parts:
+        name = optional_text(part.get("deviceDnsName") or part.get("hostName"))
+        if name:
+            devices[_device_id(part)][name.split(".")[0].lower()] = name
+    return devices
+
+
+def _process(part: dict[str, Any], devices: dict[str | None, dict[str, str]]) -> FlaggedProcess:
     parent_pid = part.get("parentProcessId")
+    names = list(devices[_device_id(part)].values())
     return FlaggedProcess(
         pid=int(part["processId"]),
         started=read_time(part["processCreationDateTime"]),
         image=_path(part.get("imageFile")),
         command_line=optional_text(part.get("processCommandLine")),
-        computer=devices.get(optional_text(part.get("mdeDeviceId"))),
+        computer=names[0] if len(names) == 1 else None,
         parent_pid=int(parent_pid) if parent_pid else None,
         parent_image=_path(part.get("parentProcessImageFile")),
     )

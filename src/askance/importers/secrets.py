@@ -29,6 +29,8 @@ _NAME = (
     r"(?:pass(?:word|wd|phrase)|pwd|secret|token|(?:api|access|secret|account|auth)[_-]?key"
     r"|client[_-]?secret)"
 )
+_LATER = r"\b[^\n|;&]{0,300}?\s"  # Further on in the same command.
+_SHARE = r"[\"']?\\\\[^\s\"']+[\"']?"
 _PLACES = [
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
@@ -45,6 +47,20 @@ _PLACES = [
         rf"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;]{{0,300}}?\s-p{_VALUE}",
         rf"\bnet1?(?:\.exe)?\s+user\s+[^\s/]+\s+{_VALUE}",
         rf"\s-pw\s+{_VALUE}",
+        # Programs with a short option of their own. "-p" alone means a port or a folder.
+        rf"\b(?:docker|podman|az|az\s+acr)\s+login{_LATER}-p[\s=]*{_VALUE}",
+        rf"\btwine\s+upload{_LATER}-p[\s=]*{_VALUE}",
+        rf"\b(?:sqlcmd|psexec(?:64)?){_LATER}-p\s*{_VALUE}",
+        rf"\b7z[ar]?{_LATER}-p{_VALUE}",
+        rf"\bredis-cli{_LATER}-a\s+{_VALUE}",
+        rf"\bschtasks{_LATER}/{{1,2}}r?p\s+{_VALUE}",
+        rf"\b(?:smbclient|rpcclient){_LATER}-U\s*[\"']?[^\s%\"']+%([^\s\"']+)",
+        rf"\bnet1?(?:\.exe)?\s+use{_LATER}/{{1,2}}user:\S+\s+(?!/){_VALUE}",
+        rf"\bnet1?(?:\.exe)?\s+use\s+(?:[a-z*]:?\s+)?{_SHARE}\s+(?!/){_VALUE}",
+        rf"\s-pass(?:in|out)?\s+[\"']?pass:{_VALUE}",
+        rf"--from-literal[\s=]+[\"']?[^\s=\"']+={_VALUE}",
+        # A key in place of a name. A name rarely has 12 characters and a digit.
+        r"://(?=[^\s/:@\"']*\d)([^\s/:@\"']{12,})@",
     )
 ]
 _SHAPES = re.compile(

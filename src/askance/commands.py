@@ -11,6 +11,7 @@ import binascii
 import ntpath
 import re
 from enum import Enum
+from functools import lru_cache
 
 
 class Text(Enum):
@@ -49,17 +50,27 @@ def compare(recorded: str | None, image: str, command_line: str) -> Text:
     if recorded is None or not recorded.strip():
         return Text.UNKNOWN
     recorded = normalize(recorded)
+    command, shown = _taken_apart(image, command_line)
+    if command == recorded:
+        return Text.SAME
+    wanted = _loose(recorded)
+    if command is not None:
+        return Text.UNKNOWN if shown == wanted else Text.DIFFERENT
+    # The first check is much faster, and mostly enough.
+    if wanted in shown and re.search(rf"(?<!\w){re.escape(wanted)}(?!\w)", shown):
+        return Text.UNKNOWN
+    return Text.DIFFERENT
+
+
+@lru_cache(maxsize=16)  # One line is compared with every action of its time.
+def _taken_apart(image: str, command_line: str) -> tuple[str | None, str]:
+    """The command inside a known wrapper, and every text that the command could be in."""
     command = inner_command(image, command_line)
     if command is not None:
-        if command == recorded:
-            return Text.SAME
-        return Text.UNKNOWN if _loose(command) == _loose(recorded) else Text.DIFFERENT
-    whole_words = re.compile(rf"(?<!\w){re.escape(_loose(recorded))}(?!\w)")
-    for text in (command_line, *split_command_line(command_line)):
-        text = _loose(text)
-        if whole_words.search(text) or whole_words.search(text.replace(_QUOTE_IN_BASH, "'")):
-            return Text.UNKNOWN
-    return Text.DIFFERENT
+        return command, _loose(command)
+    texts = [_loose(text) for text in (command_line, *split_command_line(command_line))]
+    texts += [text.replace(_QUOTE_IN_BASH, "'") for text in texts if _QUOTE_IN_BASH in text]
+    return None, "\0".join(texts)  # A command cannot reach over this: _loose replaces it.
 
 
 def is_usual_shell(image: str) -> bool:

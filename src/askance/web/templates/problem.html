@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}No such page{% endblock %}
+{% block title %}{{ what }}{% endblock %}
 {% block copied_note %}{% endblock %}
 {% block content %}
 <main class="narrow">
-<h1>There is no such page</h1>
+<h1>{{ what }}</h1>
 <p><a href="/">Show all alerts</a></p>
 </main>
 {% endblock %}

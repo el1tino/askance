@@ -162,6 +162,38 @@ def test_an_unknown_alert_has_a_plain_answer(user: TestClient) -> None:
         assert "There is no such page" in answer.text
 
 
+def test_an_error_page_says_what_was_wrong(client: TestClient) -> None:
+    answer = client.post("/login", data={"password": "x" * 100_000})
+    assert (answer.status_code, "no such page" in answer.text) == (413, False)
+    assert "This is too long for a password" in answer.text
+    assert sign_in(client) == 303
+    answer = client.post("/alerts/1")
+    assert (answer.status_code, "no such page" in answer.text) == (405, False)
+    assert "This page can only be opened" in answer.text
+
+
+def test_false_telemetry_does_not_flood_the_page(show: Open) -> None:
+    scene = Scene()
+    agent = scene.agent()
+    agent.hook("bash -c x", 850)
+    for number in range(300):
+        agent.event("hook_execution_start", 860, hook_event=f"Stop{number}", num_hooks="1")
+    scene.flag(agent.shell("node x.js", 900))
+    text = show(scene).get("/alerts/1").text
+    assert text.count("<li") < 60
+    assert "The agent runs 295 more hooks" in text
+
+    scene = Scene()
+    agent = scene.agent()
+    scene.flag(agent.action("npm test", 900, lasts=60).program)
+    for _ in range(300):
+        agent.action("npm test", 900, lasts=60, starts_shell=False)
+    text = show(scene).get("/alerts/1").text
+    assert text.count("<li") < 60
+    assert text.count("npm test") < 20
+    assert "296 more recorded actions could have started it" in text
+
+
 def test_pages_load_nothing_from_other_places(user: TestClient) -> None:
     for path in ("/", "/alerts/1", "/static/askance.css"):
         assert not re.search(

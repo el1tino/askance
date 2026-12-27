@@ -26,6 +26,9 @@ _SHORTENED = 1000
 _LEFT_ALONE = {
     "action_id", "computer", "decided_by", "event", "guid", "helper", "image", "names",
     "parent_guid", "parent_image", "record_id", "sensitive", "set_in", "tool",
+    # Askance wrote these itself, and Defender the last one. "x --token missing" must not
+    # blank out a warning. Importers put no recorded text into them.
+    "notes", "reason", "severity",
 }  # fmt: skip
 HOOKS_ONLY = "only the hook records show this action"
 NOT_IN_HOOKS = "the hook records do not show this action"

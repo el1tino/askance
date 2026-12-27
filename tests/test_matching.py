@@ -324,6 +324,20 @@ def test_the_same_command_many_times_does_not_stall_the_search() -> None:
 NAMES = {"claude.exe"}
 
 
+def test_the_same_shell_started_long_before_does_not_stall_the_search() -> None:
+    changed = process("shell", 10, agent, image=BASH, line=copied("npm test"))
+    earlier = [
+        process(f"other{n}", 1 + n / 4000, agent, image=BASH, line=shell_line("npm test"))
+        for n in range(3000)
+    ]
+    actions = [action(f"a{n}", 9, 20) for n in range(3000)]
+    begin = perf_counter()
+    result = find(changed, [agent, changed, *earlier], actions)
+    assert perf_counter() - begin < 1
+    assert result.link is Link.AMBIGUOUS
+    assert len(result.candidates) == 3000
+
+
 def test_an_action_that_ran_in_its_shell_shows_which_agent_it_was() -> None:
     agent = process("agent", 0, None, image=AGENT)
     other = process("other", 0, None, image=AGENT)

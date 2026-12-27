@@ -93,7 +93,8 @@
 
 <section>
 <h2>Who approved it</h2>
-{% for action in found.candidates %}
+{% set actions, more_actions = few_actions(found) %}
+{% for action in actions %}
 <p class="answer">{{ view.approved_by(action) }}</p>
 <dl class="action">
 <div><dt>Action</dt><dd>{{ short(action.action_id) }} with the tool {{ short(action.tool) }}</dd></div>
@@ -104,6 +105,9 @@
 {% else %}
 <p class="answer">{{ view.approval(finding) }}</p>
 {% endfor %}
+{% if more_actions %}
+<p>{{ more_actions }}</p>
+{% endif %}
 {% if found.link.value == "unconfirmed" %}
 <h3>Compare both texts</h3>
 <p>The command above is what the agent recorded. This is what Windows started:</p>
