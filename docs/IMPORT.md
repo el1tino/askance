@@ -81,6 +81,7 @@ same as records someone deleted.
 | Sysmon was stopped or removed | "Sysmon was stopped", until it starts again |
 | Sysmon started, but nothing says when it had stopped, as after a crash | "Sysmon was not running, and no record says since when" |
 | Sysmon wrote an error event (255), for example under heavy load | "Sysmon reported an error, so records may be missing" |
+| Two Sysmon records have the same number, or tell one process start differently | "2 different Sysmon records have the number 7, so Askance uses none of them" |
 | Claude Code's event numbers skip | "2 telemetry events are missing", with the times around the hole |
 | Records go up in number but back in time | "the clock was set back", with the times that cannot be trusted |
 | Telemetry has no event numbers | "cannot be checked for gaps" |
@@ -88,6 +89,7 @@ same as records someone deleted.
 | Defender returned only the first page of a list | "this is only a part of a longer list of alerts" |
 | An entry in the alert file is not an alert | "1 entry is not an alert and was left out" |
 | An alert came without its evidence | The alert is shown, with a note, and is Not explained |
+| An alert names several computers, and not which one a process ran on | The same |
 | A needed file was not given | "not given: the verdict can never be Explained" |
 
 Askance also keeps which time each file covers, for each computer and each run of the agent.
@@ -115,11 +117,13 @@ placeholder such as `[secret-1]`. The same secret always gets the same placehold
 commands from two files can still be compared.
 
 It looks for known key formats, passwords in web addresses, `Authorization` headers, and
-values after names such as `--password`, `API_KEY=` or `$env:CLIENT_SECRET =`. It also
-looks inside Base64 PowerShell commands.
+values after names such as `--password`, `API_KEY=` or `$env:CLIENT_SECRET =`. It also knows the
+short options of common programs, such as `docker login -p`, `az login -p`, `sqlcmd -P`,
+`net use`, `schtasks /rp` and `7z -p`, and looks inside Base64 PowerShell commands.
 
-Program names, computer names and record IDs are never replaced. Otherwise a planted
-command such as `x --token claude` could make the agent disappear from the process chain.
+Program names, computer names, record IDs and Askance's own messages are never replaced. Otherwise
+a planted command such as `x --token claude` could make the agent disappear from the process
+chain, and `x --token missing` could make a warning unreadable.
 
 ## Test results
 

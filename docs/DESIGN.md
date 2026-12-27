@@ -86,6 +86,9 @@ Askance checks these in order, and the first one that fits decides:
 | An action fits, but there is any doubt (below) | Agent action, needs review |
 | One action fits by time and text, and a person approved it | Explained |
 
+If thousands of recorded actions fit, or the agent ran thousands of hooks, the page shows the
+first five and the first of each kind, and says how many more there are. All of them count.
+
 A doubt is any of these: the link is not confirmed, no person clicked yes, something matches
 the sensitive list, a needed file is changeable, the action has no result yet, a file does not
 name the computer, or the shell is not in one of the usual folders.
@@ -104,6 +107,9 @@ Nobody can approve what they cannot read.
 Askance checks the recorded command and every program the action started, not only the
 flagged one. It also uses what Defender says: an alert about credential access or persistence
 is never Explained, however harmless the command looks.
+
+The list knows the usual names and spellings, such as both names of a Windows service. It cannot
+be complete. An approved action that harms in a way the list does not know is Explained.
 
 ### Known helpers
 

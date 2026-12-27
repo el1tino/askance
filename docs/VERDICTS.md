@@ -63,7 +63,13 @@ is the order in which things happened. The git history shows the same.
    - The alert named another parent than the Sysmon log. Askance did not compare them.
    - The alert showed another command line than the Sysmon log. Askance did not compare them.
 
-So there were ten ways to a wrong Explained during development, and each time a review found
+8. After the first release, a second full review found **three more ways to a wrong Explained**.
+   They were added as cases, then fixed:
+   - Two Sysmon records told the same process start differently. Askance used the last one.
+   - The approved command stopped Defender, but with another word order than the list knew.
+   - The approved command contained invisible characters that Askance did not know.
+
+So there were thirteen ways to a wrong Explained, and each time a review found
 them, not the cases that existed before. No wrong Explained is known in the final version. That
 does not mean there is none.
 

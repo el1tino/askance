@@ -32,8 +32,11 @@ T1685 and T1686.
   and events it must leave alone: harmless look-alikes, and for every rule about an agent's
   command the same command typed by a person in a terminal. The official Sigma library turns the
   rules into database queries, and those run on the events. Result: all as expected.
-- **Every pattern once removed.** 160 patterns were taken out one at a time. At first, the tests
-  missed 40 of these. They were extended until all 160 were noticed.
+- **Every pattern once removed.** 187 patterns were taken out one at a time. At first, the tests
+  missed 40 of the first 160 and 2 of the 27 new ones. They were extended until all were noticed.
+- **Hostile text.** A command line of 30,000 characters, made to slow the search down, takes at
+  most 0.2 seconds per pattern. For that, parts that belong together must stand at most 300 to
+  500 characters apart. Somebody can hide a command by putting more text between them.
 - **Official checks.** 32 checks of the Sigma library found nothing to complain about. Its check
   of ATT&CK numbers needs internet access and was not run. The numbers were compared with the
   file that MITRE publishes instead.

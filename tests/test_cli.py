@@ -107,8 +107,9 @@ def test_stopping_while_files_are_read_is_no_crash(
         raise KeyboardInterrupt
 
     monkeypatch.setattr("askance.cli.read_evidence", stopped)
-    with pytest.raises(SystemExit) as end:
+    with pytest.raises((SystemExit, KeyboardInterrupt)) as end:
         main(["verdict", *FILES])
+    assert isinstance(end.value, SystemExit)
     assert end.value.code == 130
     assert capsys.readouterr().err == "Stopped.\n"
 

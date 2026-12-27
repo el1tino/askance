@@ -83,8 +83,8 @@ The worst mistake is a wrong **Explained**, because an analyst may then stop loo
 | [Ten runs on Windows](docs/MATCHING.md), on three machines | All linked to the right action | Windows, the shells and the Sysmon records |
 | [Ten Sigma rules](docs/RULES.md) | Each finds its risky events and leaves the harmless ones alone | Nothing. All events are made up |
 
-The cases and the program have the same author, so this is not an independent score. During
-development, reviews found ten ways to a wrong Explained that no case had shown. All are fixed,
+The cases and the program have the same author, so this is not an independent score. So far,
+reviews found thirteen ways to a wrong Explained that no case had shown. All are fixed,
 and [each one is described](docs/VERDICTS.md#how-the-numbers-came-about). There may be more.
 
 ## Limits
