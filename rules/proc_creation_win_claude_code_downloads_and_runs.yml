@@ -10,6 +10,7 @@ references:
     - https://attack.mitre.org/techniques/T1059/004/
 author: el1tino
 date: 2026-12-26
+modified: 2026-12-27
 tags:
     - attack.command-and-control
     - attack.execution
@@ -24,8 +25,8 @@ detection:
         ParentImage|endswith: '\claude.exe'
     selection_place_pipe:
         CommandLine|re:
-            - '(?i)\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b[^|]*\|\s*(bash|sh|zsh|node|python3?|powershell|pwsh|iex|Invoke-Expression)\b'
-            - '(?i)\b(iex|Invoke-Expression)\b.*\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b'
+            - '(?i)\b(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b[^|]{0,500}\|\s*(bash|sh|zsh|node|python3?|powershell|pwsh|iex|Invoke-Expression)\b'
+            - '(?i)\b(iex|Invoke-Expression)\b.{0,500}\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b'
     selection_place_certutil:
         CommandLine|contains|all:
             - 'certutil'

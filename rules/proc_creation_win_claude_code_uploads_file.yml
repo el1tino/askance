@@ -10,6 +10,7 @@ references:
     - https://curl.se/docs/manpage.html
 author: el1tino
 date: 2026-12-26
+modified: 2026-12-27
 tags:
     - attack.exfiltration
     - attack.t1567
@@ -22,8 +23,8 @@ detection:
         ParentImage|endswith: '\claude.exe'
     selection_place_curl:
         CommandLine|re:
-            - '\bcurl(\.exe)?(\s.*)?\s(-T|--upload-file)\s'
-            - '\bcurl(\.exe)?(\s.*)?\s(-F|--form|-d|--data|--data-binary)[\s=]*["''\\]*([^\s"''=]+=)?@'
+            - '\bcurl(\.exe)?(\s.{0,500})?\s(-T|--upload-file)\s'
+            - '\bcurl(\.exe)?(\s.{0,500})?\s(-F|--form|-d|--data|--data-binary)[\s=]*["''\\]*([^\s"''=]+=)?@'
     selection_place_other:
         CommandLine|contains:
             - ' -InFile '

@@ -54,6 +54,7 @@ class Program:
     guid: str
     pid: int
     lost: bool = False  # Its Sysmon record is missing.
+    also_told: str = ""  # A second record with the same number shows this command instead.
 
 
 @dataclass
@@ -214,21 +215,24 @@ class Scene:
             events.append((start, self.computer, 4, {"State": "Started"}, False))
         events.sort(key=lambda event: event[0])
 
+        told_twice = {program.guid: program.also_told for program in self.programs}
         numbers: dict[str, int] = {}
         lines = []
         for at, computer, kind, data, lost in events:
             numbers[computer] = number = numbers.get(computer, 0) + 1
             if lost or not self.log_begins <= at <= self.log_ends:
                 continue
-            fields = "".join(
-                f"<Data Name='{name}'>{escape(value)}</Data>" for name, value in data.items()
-            )
-            lines.append(
-                f"<Event xmlns='{EVENT}'><System><Provider Name='Microsoft-Windows-Sysmon'/>"
-                f"<EventID>{kind}</EventID><TimeCreated SystemTime='{self.stamp(at)}'/>"
-                f"<EventRecordID>{number}</EventRecordID><Computer>{computer}</Computer></System>"
-                f"<EventData>{fields}</EventData></Event>"
-            )
+            also = told_twice.get(data.get("ProcessGuid", ""))
+            for told in [data, *([data | {"CommandLine": also}] if also else [])]:
+                fields = "".join(
+                    f"<Data Name='{name}'>{escape(value)}</Data>" for name, value in told.items()
+                )
+                lines.append(
+                    f"<Event xmlns='{EVENT}'><System><Provider Name='Microsoft-Windows-Sysmon'/>"
+                    f"<EventID>{kind}</EventID><TimeCreated SystemTime='{self.stamp(at)}'/>"
+                    f"<EventRecordID>{number}</EventRecordID><Computer>{computer}</Computer>"
+                    f"</System><EventData>{fields}</EventData></Event>"
+                )
         return "\n".join(lines)
 
     def _telemetry(self) -> str:

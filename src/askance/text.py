@@ -12,9 +12,13 @@ from itertools import groupby
 LONGEST = 500  # Characters of a recorded text that are shown at first.
 _LONGEST_NAME = 100
 _ORDINARY_NAME = re.compile(rf"[\w.+-]{{1,{_LONGEST_NAME}}}")
-# Letters and symbols that are drawn as nothing at all.
+# Characters that are drawn as nothing at all, but do not belong to a category of their own.
 _BLANK = re.compile(
-    "[\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]"
+    # "Default_Ignorable_Code_Point" of Unicode 17.0, as far as is_hidden does not know it.
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u3164\ufe00-\ufe0f\uffa0"
+    "\ufff0-\ufff8\U000e0000-\U000e0fff"
+    # Blank signs that Unicode does not count there.
+    "\u2800\ufffc\U00013441\U00013442\U00016fe4\U0001d159]"
 )
 
 

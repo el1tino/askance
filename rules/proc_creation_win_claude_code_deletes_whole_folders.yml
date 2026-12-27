@@ -10,6 +10,7 @@ references:
     - https://attack.mitre.org/techniques/T1490/
 author: el1tino
 date: 2026-12-26
+modified: 2026-12-27
 tags:
     - attack.impact
     - attack.t1485
@@ -21,9 +22,9 @@ detection:
     selection_agent:
         ParentImage|endswith: '\claude.exe'
     selection_place_rm:
-        CommandLine|re: '\brm\s+(-\S+\s+)*-\S*[rR]\S*\s+(-\S+\s+)*["''\\]*(~|/|/[A-Za-z]|\$HOME|\$\{HOME\}|[A-Za-z]:)[\\/]*\*?(["''\s;&|]|$)'
+        CommandLine|re: '\brm\s+(-\S{1,30}\s+){0,5}-\S{0,30}[rR]\S{0,30}\s+(-\S{1,30}\s+){0,5}["''\\]*(~|/|/[A-Za-z]|\$HOME|\$\{HOME\}|[A-Za-z]:)[\\/]*\*?(["''\s;&|]|$)'
     selection_place_windows:
-        CommandLine|re: '(?i)\b(Remove-Item|rmdir|rd)\s(.*["''\s])?(~|\$HOME|\$env:USERPROFILE|%USERPROFILE%|[A-Z]:)[\\/]*\*?(["''\s;&|]|$)'
+        CommandLine|re: '(?i)\b(Remove-Item|rmdir|rd)\s(.{0,300}["''\s])?(~|\$HOME|\$env:USERPROFILE|%USERPROFILE%|[A-Z]:)[\\/]*\*?(["''\s;&|]|$)'
     selection_place_shadow:
         CommandLine|contains: 'delete shadows'
     condition: selection_agent and 1 of selection_place_*

@@ -123,7 +123,7 @@ because a harmful one is often found in its first days. A person decides about e
 
 ## How this was checked
 
-- **101 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
+- **104 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
   misses.
 - **Every rule was removed once**, 95 for the verdicts and the import, and 45 for the web page. A
   test had to fail each time.

@@ -865,6 +865,49 @@ def test_two_sysmon_exports_can_overlap(save: Save, tmp_path: Path) -> None:
     assert gap.reason == "1 Sysmon record is missing"
 
 
+@pytest.mark.parametrize("order", [1, -1])
+def test_two_different_records_with_one_number_are_not_used(tmp_path: Path, order: int) -> None:
+    real = sysmon_file(sysmon_event(1, 0), sysmon_event(2, 5), sysmon_event(3, 9))
+    other = sysmon_file(sysmon_event(2, 5, CommandLine="cmd /c other"))
+    reading = read_sysmon(*named(tmp_path, *[real, other][::order]))
+    assert {process.record_id for process in reading.records} == {"1", "3"}
+    reason = "2 different Sysmon records have the number 2, so Askance uses none of them"
+    assert reading.gaps == (Gap(at(5), at(5), reason),)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_two_records_that_tell_one_process_differently_are_not_used(save: Save, order: int) -> None:
+    guid = "{00000000-4b2a-6b2f-c902-000000000099}"
+    events = [
+        sysmon_event(1, 0),
+        sysmon_event(2, 5, ProcessGuid=guid),
+        sysmon_event(3, 9, ProcessGuid=guid, CommandLine="cmd /c other"),
+    ]
+    reading = read_sysmon(save(sysmon_file(*events[::order])))
+    assert {process.record_id for process in reading.records} == {"1"}
+    reason = (
+        "2 Sysmon records tell one process differently (numbers 2, 3), so Askance uses none of them"
+    )
+    assert reading.gaps == (Gap(at(5), at(9), reason),)
+
+
+def test_a_contradiction_is_as_long_as_the_times_it_is_about(save: Save) -> None:
+    # The record was written at second 5, but says that the process started earlier.
+    early = at(1).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    text = sysmon_file(sysmon_event(2, 5), sysmon_event(2, 5, UtcTime=early))
+    [gap] = read_sysmon(save(text)).gaps
+    assert (gap.start, gap.end) == (at(1), at(5))
+
+
+def test_a_process_told_twice_in_the_same_way_is_no_contradiction(save: Save) -> None:
+    guid = "{00000000-4b2a-6b2f-c902-000000000099}"
+    first = sysmon_event(2, 5, ProcessGuid=guid)
+    again = first.replace("<EventRecordID>2<", "<EventRecordID>3<")
+    reading = read_sysmon(save(sysmon_file(first, again)))
+    assert len(reading.records) == 2
+    assert reading.gaps == ()
+
+
 def test_alerts_from_several_files_are_each_shown_once(tmp_path: Path) -> None:
     one, two = alert(process_evidence()), alert(process_evidence(), id="alert-2")
     paths = named(tmp_path, json.dumps(one), json.dumps({"value": [two, one]}))

@@ -3,7 +3,7 @@ id: 99bbe245-88d5-4cd1-92fe-9781e1dca29a
 status: experimental
 description: |
     A command of the AI agent Claude Code changes Microsoft Defender, stops a security service,
-    switches off the firewall or clears a Windows event log.
+    switches off the firewall, or clears or deletes a Windows event log.
 references:
     - https://learn.microsoft.com/powershell/module/defender/set-mppreference
     - https://attack.mitre.org/techniques/T1685/
@@ -11,6 +11,7 @@ references:
     - https://attack.mitre.org/techniques/T1686/003/
 author: el1tino
 date: 2026-12-26
+modified: 2026-12-27
 tags:
     - attack.defense-impairment
     - attack.t1685
@@ -36,9 +37,18 @@ detection:
             - 'state off'
     selection_place_service:
         CommandLine|re:
-            - '(?i)\b(net1?|sc)(\.exe)?\s+(stop|pause|config|delete)\s+(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc)\b'
-            - '(?i)\b(Stop|Set|Remove)-Service\b.*\b(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc)\b'
+            - '(?i)\b(net1?|sc)(\.exe)?\s+(\\\\+[\w.-]+\s+)?(stop|pause|config|delete)\s+["''\\]*(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc|(Microsoft|Windows) Defender|Windows Event Log)\b'
+            - '(?i)\b(Stop|Set|Remove)-Service\b.{0,300}\b(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc|(Microsoft|Windows) Defender|Windows Event Log)\b'
+            - '(?i)\b(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc|(Microsoft|Windows) Defender|Windows Event Log)\b.{0,300}\b(Stop|Set|Remove)-Service\b'
+            - '(?i)\breg(\.exe)?\s+(add|delete)\s.{0,100}\\Services\\+(WinDefend|Sense|Sysmon\w*|EventLog|mpssvc)\b'
+    selection_place_process:
+        CommandLine|re:
+            - '(?i)\b(Stop-Process|taskkill)\b.{0,300}\b(MsMpEng|MsSense|Sysmon\w*)\b'
+            - '(?i)\b(MsMpEng|MsSense|Sysmon\w*)\b.{0,300}\bStop-Process\b'
+    selection_place_log_file:
+        CommandLine|re: '(?i)\b(Remove-Item|del|rm)\s.{0,300}\.evtx\b'
     condition: selection_agent and 1 of selection_place_*
 falsepositives:
     - A Defender exclusion for a build folder that the developer asked for
+    - The developer deletes an old copy of an event log
 level: high

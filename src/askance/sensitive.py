@@ -21,9 +21,14 @@ UNREADABLE = "text a person cannot read"
 
 _S = r"[\\/]+"  # Between two folders. Quoting can double backslashes.
 _SERVICES = (
-    r"(?:WinDefend|Sense|WdNisSvc|WdFilter|WdBoot|mpssvc|EventLog|wscsvc|SecurityHealthService"
-    r"|Sysmon\w*)\b"
+    r"(?:WinDefend|Sense|MdCoreSvc|WdNisSvc|WdNisDrv|WdFilter|WdBoot|mpssvc|EventLog|wscsvc"
+    r"|SecurityHealthService|Sysmon\w*"
+    # The names that Windows shows to people work too.
+    r"|(?:Microsoft|Windows) Defender|Windows (?:Event Log|Firewall|Security)|Security Center)\b"
 )
+_STOPS_SERVICE = r"\b(?:Stop|Suspend|Set|Remove)-Service\b|\bspsv\b|\.(?:Stop|Pause|Delete)\("
+_PROTECTORS = r"\b(?:MsMpEng|MsSense|Sysmon\w*)\b"
+_STOPS_PROCESS = r"\b(?:taskkill|Stop-Process|spps|kill)\b|\.Kill\("
 # A pair means: the first, and anywhere after it the second. One pattern with ".*" in the
 # middle would take minutes on a hostile text.
 _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
@@ -54,6 +59,16 @@ _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
         r"[._]netrc\b",
         r"\.pypirc\b",
         rf"\.claude{_S}\.credentials\.json\b",
+        # Every other name in this folder can be a key.
+        rf"(?<!\w)\.ssh\b(?!{_S}(?:(?:config|known_hosts|authorized_keys)\b|[\w.-]+\.pub\b))",
+        r"(?<![\w)\]}])\.env(?:\.(?!example|sample|template|dist)\w+)*\b(?!\.?[\w-]|[\\/])",
+        r"\.npmrc\b",
+        rf"\b(?:gh|GitHub CLI){_S}hosts\.yml\b",
+        # What was typed before, often with passwords.
+        r"\bConsoleHost_history\b",
+        r"\bHistorySavePath\b",
+        r"\.(?:bash|zsh|python)_history\b",
+        (r"\bnetsh\s+wlan\b", r"\bkey\s*=\s*clear\b"),
         r"\bgh\s+auth\s+token\b",
         r"\.kdbx\b",
     ),
@@ -73,15 +88,22 @@ _PLACES: dict[str, tuple[str | tuple[str, str], ...]] = {
         r"\bprofile\.ps1\b|\$PROFILE\b",
         r"\.bash(?:rc|_profile)\b",
         rf"\.claude{_S}settings(?:\.local)?\.json\b",
+        rf"\.git{_S}hooks\b",
+        r"\bcore\.hooksPath\b",
+        rf"\.ssh{_S}authorized_keys\b",
     ),
     PROTECTION: (
         r"\b(?:Set|Add|Remove)-MpPreference\b",
         r"\bDisable(?:RealtimeMonitoring|AntiSpyware|AntiVirus)\b",
         (r"\bMpCmdRun\b", r"-RemoveDefinitions\b"),
         (r"\bUninstall-WindowsFeature\b", r"Defender"),
-        rf"\b(?:net1?|sc)(?:\.exe)?\s+(?:stop|pause|delete|config)\s+{_SERVICES}",
-        (r"\b(?:Stop|Suspend|Set|Remove)-Service\b", rf"\b{_SERVICES}"),
-        (r"\b(?:taskkill|Stop-Process|kill)\b", r"\b(?:MsMpEng|MsSense|Sysmon\w*)\b"),
+        r"\b(?:net1?|sc)(?:\.exe)?\s+(?:\\\\\S+\s+)?(?:stop|pause|delete|config)\s+" + _SERVICES,
+        (_STOPS_SERVICE, rf"\b{_SERVICES}"),
+        (rf"\b{_SERVICES}", _STOPS_SERVICE),
+        (_STOPS_PROCESS, _PROTECTORS),
+        (_PROTECTORS, _STOPS_PROCESS),
+        rf"ControlSet\d*{_S}Services{_S}{_SERVICES}",
+        rf"\bwinevt{_S}Logs\b",
         r"\bsysmon(?:64)?(?:\.exe)?\s+[-/]u\b",
         (r"\bnetsh\s+(?:advfirewall|firewall)\b", r"\b(?:off|disable)\b"),
         (r"\bSet-NetFirewallProfile\b", r"\bFalse\b"),

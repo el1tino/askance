@@ -782,6 +782,43 @@ def _(s: Scene) -> None:
     s.flag(printed.action("npm test", 950).program)
 
 
+SECOND_REVIEW = "Added after a second full review"
+
+
+@case(
+    SECOND_REVIEW,
+    NOT_EXPLAINED,
+    "One start, two records",
+    "Approved, but a second Sysmon record with the same number shows another command.",
+)
+def _(s: Scene) -> None:
+    shell = s.agent().action("npm test", 900).program
+    shell.also_told = shell.line.replace("npm test", "npm run evil")
+    s.flag(shell)
+
+
+@case(
+    SECOND_REVIEW,
+    REVIEW,
+    "Defender stopped the other way round",
+    "Approved: find the service first, then stop it.",
+)
+def _(s: Scene) -> None:
+    s.use_hook_records()
+    command = "Get-Service WinDefend | Stop-Service"
+    s.flag(s.agent().action(command, 900, tool="PowerShell").program)
+
+
+@case(
+    SECOND_REVIEW,
+    REVIEW,
+    "Characters without a width",
+    "The approved command holds characters that a screen leaves out.",
+)
+def _(s: Scene) -> None:
+    s.flag(s.agent().action("npm test\u180b\U000e0002", 900).program)
+
+
 CONTRADICTION = "The alert against the Sysmon log"
 
 

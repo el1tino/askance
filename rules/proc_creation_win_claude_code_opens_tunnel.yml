@@ -9,6 +9,7 @@ references:
     - https://learn.microsoft.com/azure/developer/dev-tunnels/overview
 author: el1tino
 date: 2026-12-26
+modified: 2026-12-27
 tags:
     - attack.command-and-control
     - attack.t1572
@@ -28,7 +29,7 @@ detection:
             - 'tailscale funnel'
             - 'localtunnel'
     selection_place_ssh:
-        CommandLine|re: '\bssh(\.exe)?(\s.*)?\s-R\s'
+        CommandLine|re: '\bssh(\.exe)?(\s.{0,500})?\s-R\s'
     condition: selection_agent and 1 of selection_place_*
 falsepositives:
     - The developer tests a webhook or shows a web page to a colleague

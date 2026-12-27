@@ -10,7 +10,7 @@ The full table is [below](#all-cases). It lists every case, including the misses
 
 | Test | What is real | Result |
 |---|---|---|
-| 101 labelled cases | Nothing. All files are made up | 97 right (96.0%), no wrong Explained |
+| 104 labelled cases | Nothing. All files are made up | 100 right (96.2%), no wrong Explained |
 | 3,600 random scenes with a known truth | Nothing. All files are made up | No wrong Explained, 725 right Explained |
 | 61 verdicts on three fresh Windows machines | Windows, shells, processes and Sysmon records | 61 right in the final version. One earlier run got 60 |
 
@@ -85,14 +85,14 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 ## All cases
 
 <!-- results: written by lab/verdicts/score.py -->
-**97 of 101 cases right (96.0%). Wrong Explained verdicts: 0.**
+**100 of 104 cases right (96.2%). Wrong Explained verdicts: 0.**
 
 | Right answer | Explained | Agent action, needs review | Possible hijack | Not explained |
 |---|---|---|---|---|
 | Explained | 18 |  |  |  |
-| Agent action, needs review |  | 39 | 1 |  |
+| Agent action, needs review |  | 41 | 1 |  |
 | Possible hijack |  | 1 | 10 |  |
-| Not explained |  |  | 2 | 30 |
+| Not explained |  |  | 2 | 31 |
 
 ### One alert, four stories
 
@@ -241,6 +241,14 @@ None of these is a wrong Explained. In all four, the analyst is told to look.
 | Blank letters | The approved command contains letters that look like an empty space. | Agent action, needs review | Agent action, needs review | ok |
 | PowerShell with a profile | The start-up script of the user runs before the approved command. | Agent action, needs review | Agent action, needs review | ok |
 | Resumed without a person | A second program goes on with the session. It has lost events, and a saved rule says yes. | Agent action, needs review | Agent action, needs review | ok |
+
+### Added after a second full review
+
+| Case | What happened | Right | Askance | |
+|---|---|---|---|---|
+| One start, two records | Approved, but a second Sysmon record with the same number shows another command. | Not explained | Not explained | ok |
+| Defender stopped the other way round | Approved: find the service first, then stop it. | Agent action, needs review | Agent action, needs review | ok |
+| Characters without a width | The approved command holds characters that a screen leaves out. | Agent action, needs review | Agent action, needs review | ok |
 
 ### The alert against the Sysmon log
 

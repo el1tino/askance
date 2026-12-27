@@ -7,8 +7,8 @@ that were filtered out look the same as records that were deleted: both are a ga
 import io
 import xml.etree.ElementTree as ET
 from collections import defaultdict
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -50,17 +50,52 @@ def read_sysmon(*paths: Path) -> Reading[ProcessStart]:
         if not found:
             raise ImportProblem(f"{path.name}: there are no Sysmon events in this file")
         events |= dict.fromkeys(found)
+    ordered = sorted(events, key=lambda event: (event.number, event.time))
+    unusable, contradictions = _contradictions(ordered)
     computers: dict[str, list[_Event]] = defaultdict(list)
-    for event in sorted(events, key=lambda event: event.number):
+    for event in ordered:
         computers[event.computer].append(event)
     return Reading(
-        records=tuple(event.process for event in events if event.process is not None),
+        records=tuple(
+            event.process for event in events if event.process is not None and event not in unusable
+        ),
         periods=tuple(
             Period(name, min(event.time for event in some), max(event.time for event in some))
             for name, some in computers.items()
         ),
-        gaps=tuple(gap for some in computers.values() for gap in _gaps(some)),
+        gaps=(*contradictions, *(gap for some in computers.values() for gap in _gaps(some))),
     )
+
+
+def _contradictions(events: Iterable[_Event]) -> tuple[set[_Event], list[Gap]]:
+    """Records that cannot all be true. Nothing says which one is, so none of them is used."""
+    numbers: dict[tuple[str, int], list[_Event]] = defaultdict(list)
+    processes: dict[str, list[_Event]] = defaultdict(list)
+    for event in events:
+        numbers[event.computer, event.number].append(event)
+        if event.process is not None:
+            processes[event.process.guid].append(event)
+    unusable: set[_Event] = set()
+    gaps = []
+    for (_, number), some in numbers.items():
+        if len(some) > 1:
+            unusable.update(some)
+            what = f"{len(some)} different Sysmon records have the number {number}"
+            gaps.append(_unusable(some, what))
+    for some in processes.values():
+        told = {replace(event.process, record_id="") for event in some if event.process}
+        if len(told) > 1 and not unusable.issuperset(some):
+            unusable.update(some)
+            shown = ", ".join(str(event.number) for event in some[:3]) + ", ..." * (len(some) > 3)
+            what = f"{len(some)} Sysmon records tell one process differently (numbers {shown})"
+            gaps.append(_unusable(some, what))
+    return unusable, gaps
+
+
+def _unusable(events: list[_Event], what: str) -> Gap:
+    times = [event.time for event in events]
+    times += [event.process.started for event in events if event.process]
+    return Gap(min(times), max(times), f"{what}, so Askance uses none of them")
 
 
 def _elements(path: Path) -> Iterator[ET.Element]:
