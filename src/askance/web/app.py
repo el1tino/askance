@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as AnyHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from askance.records import NEEDED, Evidence, Source, show_time
+from askance.records import NEEDED, Evidence, Source, few_gaps, show_time
 from askance.text import LONGEST, pieces
 from askance.verdict import defender_shows, judge
 from askance.web import view
@@ -148,5 +148,6 @@ def _templates(evidence: Evidence, stories: Mapping[str, str]) -> Jinja2Template
         "needed": NEEDED,
         "longest": LONGEST,
         "defender_shows": defender_shows,
+        "few_gaps": few_gaps,
     }
     return Jinja2Templates(env=env)

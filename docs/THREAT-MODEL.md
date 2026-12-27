@@ -125,7 +125,7 @@ because a harmful one is often found in its first days. A person decides about e
 
 - **101 labelled cases** act out most of the ways above. [The results](VERDICTS.md) include the
   misses.
-- **Every rule was removed once**, 88 for the verdicts and the import, and 40 for the web page. A
+- **Every rule was removed once**, 95 for the verdicts and the import, and 45 for the web page. A
   test had to fail each time.
 - **Damaged and hostile files:** 1,600 broken versions of the files, with impossible dates and
   numbers. Askance either read them or refused them with a message.
@@ -146,6 +146,9 @@ All of these are fixed, each with a test that failed before.
 | Windows can use a process number twice within a second | Not explained instead of the right verdict, as probably happened on one test machine |
 | The page did not always show the folder of the agent's program | Another program called `claude.exe` would be harder to notice |
 | An impossible date or a huge number in a file | Askance stopped with a crash |
+| A log that was filtered when it was saved gave thousands of lines about gaps | The reasons for a verdict could be overlooked |
+| In the high contrast mode of Windows, the page had the same picture for Explained and Not explained | A quick look could mislead. The words were right |
+| A damaged telemetry line between events of two programs gave a gap that ended before it started | The gap would not count for the verdict |
 | Error messages printed control characters from the file | Text in the terminal could be hidden or faked |
 | Time grew with the square of the file size in five places | One hostile file could block Askance for a long time |
 

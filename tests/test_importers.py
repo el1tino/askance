@@ -443,6 +443,13 @@ def test_a_broken_line_is_a_gap_between_its_neighbours(save: Save) -> None:
     )
 
 
+def test_a_gap_never_ends_before_it_starts(save: Save) -> None:
+    """Several programs write to one file, so a later line can hold earlier events."""
+    late, early = telemetry_line(any_event(0, 9)), telemetry_line(any_event(1, 5), any_event(0, 2))
+    [gap] = [g for g in read_telemetry(save(f"{late}\n[[\n{early}")).gaps if "line 2" in g.reason]
+    assert (gap.start, gap.end) == (at(2), at(9))
+
+
 def test_a_time_without_a_zone_is_not_guessed(save: Save) -> None:
     odd = any_event(1, 1) | {"event.timestamp": "2026-01-05T10:00:01"}
     reading = read_telemetry(save(telemetry_line(any_event(0, 0)) + "\n" + telemetry_line(odd)))

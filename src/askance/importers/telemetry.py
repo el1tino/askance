@@ -118,8 +118,11 @@ def _read_file(path: Path, paths: Sequence[Path], events: dict[_Event, None]) ->
             continue
         if not batch:
             continue
+        first_time = min(event.time for event in batch)
+        # Several programs write to one file, so a later line can hold earlier events.
+        start, end = sorted((last_time or first_time, first_time))
         for number in broken:
-            yield Gap(last_time, batch[0].time, unreadable(number, path, paths))
+            yield Gap(start if last_time else None, end, unreadable(number, path, paths))
         broken = []
         last_time = max(event.time for event in batch)
         events |= dict.fromkeys(batch)

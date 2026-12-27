@@ -6,7 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import pytest
-from scene import NODE, Scene
+from scene import NODE, Scene, filtered
 
 from askance.cli import main
 
@@ -48,6 +48,30 @@ def test_an_error_message_shows_recorded_text_safely(
     assert "Sysmon record \\x9b2J\\u202e999" in shown
     assert "\u009b" not in shown and "\u202e" not in shown
     assert len(shown) < 1500
+
+
+def test_a_file_name_that_cannot_exist_is_explained(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(["verdict", "--alert", "a" * 300 + ".json"])
+    assert stopped.value.code == 2
+    assert "cannot be opened" in capsys.readouterr().err
+
+
+def test_a_filtered_log_does_not_flood_the_terminal(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    scene = filtered()
+    files = scene.save(tmp_path)
+    main(
+        [
+            "verdict",
+            *(part for source, path in files.items() for part in (f"--{source.value}", str(path))),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert out.count("Sysmon record is missing") <= 10
+    assert "There are 55 more gaps like these in the sysmon file." in out
+    assert "save the whole log" in out
 
 
 def test_inspect_shows_files_marks_and_links(capsys: pytest.CaptureFixture[str]) -> None:

@@ -24,6 +24,7 @@ from askance.records import (
     HookRun,
     ProcessStart,
     Source,
+    few_gaps,
     show_time,
 )
 from askance.text import quote
@@ -232,11 +233,8 @@ def _no_agent(found: Match, evidence: Evidence) -> tuple[list[str], list[str]]:
     top = quote(top) if top else "an unknown program"
     missing = [f"The Sysmon log does not show what started {top}."]
     # Its record may be in a gap. Nobody knows when it started, only that it was earlier.
-    missing += (
-        _show_gap(Source.SYSMON, gap)
-        for gap in gaps_between(evidence, Source.SYSMON, None, last.started)
-        if not gap.wrong_times
-    )
+    earlier = gaps_between(evidence, Source.SYSMON, None, last.started)
+    missing += _show_gaps(Source.SYSMON, (gap for gap in earlier if not gap.wrong_times))
     return [
         f"No link to the agent. The trail ends at {top}, which started {program_name(last)}."
     ], missing
@@ -254,11 +252,8 @@ def _no_action(child: ProcessStart, evidence: Evidence) -> tuple[Verdict, list[s
 
     at = child.started
     holes = list(_holes(evidence, Source.TELEMETRY, child.computer, at, at))
-    holes += (
-        _show_gap(Source.SYSMON, gap)
-        for gap in gaps_between(evidence, Source.SYSMON, at, at)
-        if gap.wrong_times
-    )
+    then = gaps_between(evidence, Source.SYSMON, at, at)
+    holes += _show_gaps(Source.SYSMON, (gap for gap in then if gap.wrong_times))
     if holes:
         reason = f"{started}. The telemetry cannot show whether that was a recorded action."
         return Verdict.NOT_EXPLAINED, [reason], holes
@@ -415,8 +410,7 @@ def _holes(
         span = f"from {show_time(start)} to {show_time(end)}"
         when = show_time(start) if start == end else f"the whole time {span}"
         yield f"The {source.value} file does not cover {when}."
-    for gap in gaps_between(evidence, source, start, end):
-        yield _show_gap(source, gap)
+    yield from _show_gaps(source, gaps_between(evidence, source, start, end))
 
 
 def gaps_between(
@@ -431,8 +425,11 @@ def gaps_between(
                 yield gap
 
 
-def _show_gap(source: Source, gap: Gap) -> str:
-    return f"Gap in the {source.value} file: {gap.show()}."
+def _show_gaps(source: Source, gaps: Iterable[Gap]) -> Iterator[str]:
+    shown, others = few_gaps(source, gaps)
+    yield from (f"Gap in the {source.value} file: {gap.show()}." for gap in shown)
+    if others:
+        yield others
 
 
 def _list(items: Iterable[str]) -> str:

@@ -266,7 +266,8 @@ agent's side is:
 
 The shape follows from the verdict and the match. It decides nothing. Words always say the same,
 so nobody needs the shape or the color. The page follows the light or dark setting of the PC, and
-a test checks that all text has enough contrast in both. It can be printed for a ticket.
+a test checks that all text has enough contrast in both. The shapes also stay visible in the high
+contrast mode of Windows. The page can be printed for a ticket.
 
 **Recorded text is hostile.** Whoever controls the developer's PC can choose what a command, a
 program name or an alert title says. So:

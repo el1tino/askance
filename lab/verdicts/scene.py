@@ -393,3 +393,13 @@ class Agent:
         self.event("hook_execution_start", at - 0.01, hook_event=on, num_hooks="1")
         self.event("hook_execution_complete", at + 2, hook_event=on, num_hooks="1")
         return self.scene.start(image, line, at=at, parent=self.process)
+
+
+def filtered() -> Scene:
+    """Somebody saved only a part of the Sysmon log: 60 records are missing, each alone."""
+    scene = Scene()
+    for program in scene.programs[1::2]:
+        program.lost = True
+    scene.agent()
+    scene.flag(scene.start(NODE, "node x.js", at=3010))
+    return scene

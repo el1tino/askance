@@ -16,7 +16,7 @@ from askance.importers import ImportProblem, read_evidence
 from askance.importers.common import count
 from askance.importers.helpers import read_helpers
 from askance.matching import Link, Match, match
-from askance.records import NEEDED, Evidence, Source, SourceFile, show_time
+from askance.records import NEEDED, Evidence, Source, SourceFile, few_gaps, show_time
 from askance.text import safe
 from askance.verdict import Finding, defender_shows, judge
 
@@ -90,13 +90,20 @@ def _read(options: argparse.Namespace) -> Evidence:
     files = {source: paths for source, paths in given.items() if paths}
     if not files:
         raise ImportProblem("no files were given")
-    size = sum(path.stat().st_size for paths in files.values() for path in paths if path.is_file())
+    size = sum(_size(path) for paths in files.values() for path in paths)
     if size > _LARGE:
         text = f"Reading {size / 1e6:,.1f} MB of files. This can take a while."
         print(text, file=sys.stderr, flush=True)
     protected = {Source(name) for name in options.protected}
     helpers = read_helpers(options.helpers) if getattr(options, "helpers", None) else ()
     return read_evidence(files, protected, helpers)
+
+
+def _size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:  # Reading it will say what is wrong.
+        return 0
 
 
 def _port(text: str) -> int:
@@ -237,8 +244,10 @@ def _file(file: SourceFile) -> Iterator[str]:
     last = max((period.end for period in file.periods), default=None)
     covered = f", {show_time(first)} to {show_time(last)}" if first and last else ""
     yield f"  {file.source.value:<10} {mark}, {count(file.records, 'record')}{covered}"
-    for gap in file.gaps:
-        yield f"  {'':<10} GAP: {gap.show()}"
+    shown, others = few_gaps(file.source, file.gaps)
+    yield from (f"  {'':<10} GAP: {gap.show()}" for gap in shown)
+    if others:
+        yield f"  {'':<10} {others}"
 
 
 def _link(found: Match) -> Iterator[str]:

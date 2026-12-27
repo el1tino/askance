@@ -36,6 +36,8 @@
 <div class="{{ finding.verdict.name | lower }}">
 {% if judgement.findings | length > 1 %}
 <h2 class="process">Process {{ loop.index }} of {{ judgement.findings | length }}: {{ finding.verdict.value }}</h2>
+{% elif finding.verdict != judgement.verdict %}
+<h2 class="process">This process alone: {{ finding.verdict.value }}</h2>
 {% endif %}
 
 <section class="why">
@@ -152,7 +154,8 @@
 
 <td>{{ "{:,}".format(file.records) }}</td>
 <td>{% if file.periods %}{{ times(file.periods | map(attribute="start") | min) }} to {{ times(file.periods | map(attribute="end") | max) }}{% else %}No times{% endif %}</td>
-<td{% if file.gaps %} class="warn"{% endif %}>{% for gap in file.gaps %}{{ recorded(gap.show()) }}{% if not loop.last %}<br>{% endif %}{% else %}No gaps found{% endfor %}</td>
+{% set gaps, more_gaps = few_gaps(source, file.gaps) %}
+<td{% if gaps %} class="warn"{% endif %}>{% for gap in gaps %}{{ recorded(gap.show()) }}{% if not loop.last %}<br>{% endif %}{% else %}No gaps found{% endfor %}{% if more_gaps %}<br>{{ more_gaps }}{% endif %}</td>
 {% else %}
 <td colspan="4"{% if source in needed %} class="warn"{% endif %}>not given{{ ", so the verdict can never be Explained" if source in needed else " (optional)" }}</td>
 {% endif %}
@@ -162,7 +165,9 @@
 </table>
 </div>
 <p>The person who exported the files says which ones are protected. Askance cannot check that.
-{% if evidence.secrets_removed %}
+{% if evidence.secrets_removed == 1 %}
+1 secret was replaced by a placeholder.
+{% elif evidence.secrets_removed %}
 {{ "{:,}".format(evidence.secrets_removed) }} secrets were replaced by placeholders.
 {% endif %}
 </p>

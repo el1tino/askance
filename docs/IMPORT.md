@@ -92,6 +92,10 @@ same as records someone deleted.
 
 Askance also keeps which time each file covers, for each computer and each run of the agent.
 
+A log that was filtered when it was saved has a gap after almost every record. The page and the
+terminal then show the first five gaps and the first of each kind, and say how many more there are.
+All gaps count for the verdict.
+
 If two sources disagree about a command or an approval, the field stays empty and a note
 says why. Askance does not pick a side.
 

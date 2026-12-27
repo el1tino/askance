@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 import random_scenes
 from cases import CASES, EXPLAINED, Case
-from scene import BASH, NODE, SVCHOST, Scene
+from scene import BASH, NODE, SVCHOST, Scene, filtered
 from score import give_verdict
 
 from askance.importers import read_evidence
-from askance.records import FlaggedProcess, ProcessStart, Source
+from askance.records import FlaggedProcess, ProcessStart, Source, few_gaps
 from askance.verdict import Finding, Judgement, Verdict, contradictions
 from askance.verdict import judge as judge_alert
 
@@ -177,6 +177,34 @@ def test_a_gap_is_named_with_its_times(judge: Judge) -> None:
     [finding] = judge(scene).findings
     assert any("1 Sysmon record is missing" in item for item in finding.missing)
     assert any("09:15:0" in item for item in finding.missing)
+
+
+def test_many_gaps_are_counted_and_not_all_listed(judge: Judge) -> None:
+    """A log that was filtered when it was saved has a gap after every record."""
+    scene = filtered()
+    [unknown] = judge(scene).findings
+    assert len(unknown.missing) < 10
+    assert "There are 46 more gaps like these in the sysmon file." in " ".join(unknown.missing)
+
+    scene.flagged.clear()
+    scene.flag(scene.agents[0].action("npm test", 900, lasts=1200).program)
+    [covered] = judge(scene).findings
+    assert covered.verdict is Verdict.NOT_EXPLAINED
+    assert len(covered.missing) < 10
+    assert "more gaps like these" in " ".join(covered.missing)
+
+
+def test_many_small_gaps_cannot_hide_a_stopped_sysmon(judge: Judge, tmp_path: Path) -> None:
+    scene = filtered()
+    scene.sysmon_stops.append((2405, 2415))
+    judgement = judge(scene)
+    assert "Sysmon was stopped" in " ".join(judgement.findings[0].missing)
+    evidence = read_evidence(scene.save(tmp_path), scene.protected)
+    [sysmon] = [file for file in evidence.files if file.source is Source.SYSMON]
+    shown, others = few_gaps(Source.SYSMON, sysmon.gaps)
+    assert "Sysmon was stopped" in [gap.reason for gap in shown]
+    assert others is not None
+    assert f"{len(sysmon.gaps) - len(shown)} more gaps like these" in others
 
 
 def test_a_hijack_names_the_hooks_that_were_running(judge: Judge) -> None:

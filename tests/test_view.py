@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from scene import BASH, EXPLORER, NODE, POWERSHELL, Scene
+from scene import BASH, EXPLORER, NODE, POWERSHELL, Scene, filtered
 
 from askance import demo
 from askance.importers import read_evidence
@@ -157,6 +157,15 @@ def test_a_gap_is_shown_where_records_are_missing(tmp_path: Path) -> None:
     assert any("telemetry event is missing" in (row.agent or "") for row in found)
     [row] = [row for row in found if row.link]
     assert row.agent == "Nothing shows what the agent did"
+
+
+def test_many_gaps_do_not_bury_the_timeline(tmp_path: Path) -> None:
+    scene = filtered()
+    scene.flagged.clear()
+    scene.flag(scene.agents[0].action("npm test", 900, lasts=1200).program)
+    found = rows(scene, tmp_path)
+    assert len(found) < 12
+    assert any("more gaps like these" in (row.windows or "") for row in found)
 
 
 def test_rows_are_in_the_order_of_time(tmp_path: Path) -> None:

@@ -875,3 +875,37 @@ button:hover {
     break-after: avoid;
   }
 }
+
+/* The high contrast mode of Windows takes away all background colors and gradients. The shapes
+   are made of them, and without the shapes "Explained" would look like "Not explained". */
+
+@media (forced-colors: active) {
+  .picture i {
+    background: CanvasText;
+  }
+
+  .decisive .windows,
+  .decisive time,
+  .fits .decisive .agent,
+  .flagged strong,
+  .chain strong,
+  .hidden {
+    forced-color-adjust: none; /* Otherwise a box in the page color covers the text. */
+    background: CanvasText;
+    color: Canvas;
+  }
+
+  .decisive strong {
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .copied {
+    outline: 1px solid CanvasText;
+  }
+
+  .name::before {
+    forced-color-adjust: none;
+    color: LinkText;
+  }
+}

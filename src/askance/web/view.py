@@ -1,12 +1,21 @@
 """What the pages show, in plain words. Nothing here decides anything."""
 
 import ntpath
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
 
 from askance.matching import Link, Match
-from askance.records import AgentAction, Alert, Approval, Evidence, ProcessStart, Source
+from askance.records import (
+    AgentAction,
+    Alert,
+    Approval,
+    Evidence,
+    Gap,
+    ProcessStart,
+    Source,
+    few_gaps,
+)
 from askance.text import quote
 from askance.verdict import (
     CAUTION,
@@ -100,15 +109,19 @@ def timeline(finding: Finding, alert: Alert, evidence: Evidence) -> list[Row]:
     rows = [*_agent(finding, evidence), *_windows(finding, evidence)]
     times = [row.time for row in rows if row.time is not None]
     for source in (Source.TELEMETRY, Source.SYSMON):
-        for gap in gaps_between(evidence, source, min(times), max(times)):
-            text = f"Gap: {gap.show()}"
-            by_agent = source is Source.TELEMETRY
-            rows.append(
-                Row(gap.start, agent=text) if by_agent else Row(gap.start, windows=text)
-            )  # fmt: skip
+        rows += _gaps(source, gaps_between(evidence, source, min(times), max(times)))
     if alert.created is not None:
         rows.append(Row(alert.created, note="Defender raises the alert"))
     return sorted(rows, key=lambda row: (row.time is not None, row.time))
+
+
+def _gaps(source: Source, gaps: Iterable[Gap]) -> Iterator[Row]:
+    shown, others = few_gaps(source, gaps)
+    texts = [(gap.start, f"Gap: {gap.show()}") for gap in shown]
+    if others:
+        texts.append((shown[-1].start, others))
+    for time, text in texts:
+        yield Row(time, agent=text) if source is Source.TELEMETRY else Row(time, windows=text)
 
 
 def _agent(finding: Finding, evidence: Evidence) -> Iterator[Row]:

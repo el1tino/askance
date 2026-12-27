@@ -9,7 +9,7 @@ from xml.sax.saxutils import escape
 
 import pytest
 from cases import CASES
-from scene import NODE, Scene
+from scene import NODE, Scene, filtered
 from starlette.routing import Mount, Route
 from starlette.testclient import TestClient
 
@@ -434,6 +434,40 @@ def test_a_changeable_file_stands_out(show: Open) -> None:
     assert '<td class="warn">' not in show(scene).get("/alerts/1").text
     scene.protected.discard(Source.SYSMON)
     assert show(scene).get("/alerts/1").text.count('<td class="warn">changeable</td>') == 1
+
+
+def test_the_verdict_on_a_process_is_named_if_the_alert_has_another(show: Open) -> None:
+    scene = Scene()
+    program = scene.agent().action("npm test", 900).program
+    scene.flag(program)
+    assert 'class="process"' not in show(scene).get("/alerts/1").text
+
+    scene.flag(program, processId=None)
+    page = show(scene).get("/alerts/1").text
+    assert "<h1>Not explained</h1>" in page
+    assert '<h2 class="process">This process alone: Explained</h2>' in page
+
+
+def test_a_filtered_log_does_not_flood_the_page(show: Open) -> None:
+    page = show(filtered()).get("/alerts/1").text
+    assert page.count("Sysmon record is missing") <= 15
+    assert "There are 55 more gaps like these in the sysmon file." in page
+
+
+def test_one_secret_is_counted_in_good_english(show: Open) -> None:
+    scene = Scene()
+    scene.flag(scene.agent().action("tool --password hunter2hunter2", 900).program)
+    assert "1 secret was replaced by a placeholder." in show(scene).get("/alerts/1").text
+    scene.flag(scene.start(NODE, "node --token abcdefgh1234", at=950))
+    assert "2 secrets were replaced by placeholders." in show(scene).get("/alerts/1").text
+
+
+def test_the_picture_survives_the_high_contrast_mode_of_windows() -> None:
+    """Windows takes all background colors away there, and the shapes are made of them."""
+    css = (Path(web.__file__).parent / "static" / "askance.css").read_text("utf-8")
+    _, contrast_mode = css.split("@media (forced-colors: active)")
+    for part in (".picture i", ".decisive", ".copied", ".hidden", ".flagged strong"):
+        assert part in contrast_mode, part
 
 
 def colors(css: str) -> dict[str, str]:

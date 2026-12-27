@@ -3,6 +3,8 @@
 A field is empty (None) when the source does not say, or when sources disagree.
 """
 
+import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -51,6 +53,34 @@ class Gap:
         end = f"until {show_time(self.end)}" if self.end else ""
         where = f" ({(start + end).strip()})" if start or end else ""
         return f"{self.reason}{where}"
+
+
+_MOST_GAPS = 5
+
+
+def few_gaps(source: Source, gaps: Iterable[Gap]) -> tuple[list[Gap], str | None]:
+    """The first gaps and the first of each kind, and a sentence about the others.
+
+    A log that was filtered when it was saved has a gap after almost every record. Thousands
+    of them would bury everything else, also the one that says Sysmon was stopped.
+    """
+    shown: list[Gap] = []
+    kinds: set[str] = set()
+    more = 0
+    for gap in gaps:
+        kind = re.sub(r"[\d,]+", "", gap.reason)
+        if len(shown) < _MOST_GAPS or kind not in kinds:
+            shown.append(gap)
+        else:
+            more += 1
+        kinds.add(kind)
+    if not more:
+        return shown, None
+    amount = "is 1 more gap" if more == 1 else f"are {more:,} more gaps"
+    text = f"There {amount} like these in the {source.value} file."
+    if source is Source.SYSMON:
+        text += " If the log was filtered when it was saved, save the whole log."
+    return shown, text
 
 
 @dataclass(frozen=True, slots=True)
