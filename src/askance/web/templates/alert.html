@@ -154,8 +154,7 @@
 <th scope="row">{{ source.value }}{% if source in files and files[source].names | length > 1 %} ({{ files[source].names | length }} files){% endif %}</th>
 {% if source in files %}
 {% set file = files[source] %}
-{% if file.protected %}<td data-label="Mark">protected</td>{% else %}<td data-label="Mark" class="warn">changeable</td>{% endif %}
-
+<td data-label="Mark"{% if not file.protected %} class="warn"{% endif %}>{{ "protected" if file.protected else "changeable" }}</td>
 <td data-label="Records">{{ "{:,}".format(file.records) }}</td>
 <td data-label="Time it covers">{% if file.periods %}{{ times(file.periods | map(attribute="start") | min) }} to {{ times(file.periods | map(attribute="end") | max) }}{% else %}No times{% endif %}</td>
 {% set gaps, more_gaps = few_gaps(source, file.gaps) %}

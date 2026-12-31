@@ -474,13 +474,11 @@ def test_each_cell_about_a_file_names_its_column(show: Open) -> None:
     scene = Scene()
     scene.flag(scene.agent().action("npm test", 900).program)
     page = show(scene).get("/alerts/1").text
-    table = page[page.index("<table>") : page.index("</table>")]
-    [head, *rows] = re.findall(r"<tr>(.*?)</tr>", table, re.DOTALL)
+    [head, *rows] = re.findall(r"<tr>(.*?)</tr>", page, re.DOTALL)
     columns = re.findall(r"<th[^>]*>(.*?)</th>", head)[1:]
     assert columns[-1] == "Gaps"
     named = [re.findall(r'<td data-label="([^"]+)"', row) for row in rows]
-    assert named.count(columns) == 3
-    assert named.count([]) == 1  # The hook records were not given.
+    assert named == [columns, columns, columns, []]  # The hook records were not given.
 
 
 def test_the_verdict_on_a_process_is_named_if_the_alert_has_another(show: Open) -> None:

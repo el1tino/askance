@@ -378,8 +378,8 @@ made-up parts. Only a test with a real alert can show that.
    [two](https://github.com/anthropics/claude-code/issues/92543)) describe the Bash wrapper on
    Windows much like the one Askance knows. For PowerShell, a temporary file for the current
    folder was reported in the command line, which Askance would not recognise.
-   By default, PowerShell commands also start through `cmd.exe`, and PowerShell can start before the
-   permission prompt. [Two settings](IMPORT.md#how-claude-code-starts-commands) switch that off.
+   PowerShell has two more habits like this, and
+   [two settings](IMPORT.md#how-claude-code-starts-commands) should switch them off.
 8. Which programs does Claude Code start by itself on Windows? Until they are on the list of
    known helpers, they look like a possible hijack. According to public bug reports
    ([one](https://github.com/anthropics/claude-code/issues/62348),

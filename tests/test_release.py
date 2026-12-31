@@ -17,8 +17,8 @@ def test_the_newest_release_notes_are_about_this_version() -> None:
 
 def test_every_install_command_gets_the_released_version() -> None:
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    found = re.findall(r"github\.com/el1tino/askance@(\S+?)\"", text)
-    assert found == [f"v{version('askance')}"] * 2
+    found = re.findall(r'git\+https://github\.com/el1tino/askance([^"\s]*)', text)
+    assert set(found) == {f"@v{version('askance')}"}
 
 
 def test_the_build_tool_has_one_exact_version() -> None:

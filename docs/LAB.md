@@ -12,8 +12,8 @@ it, never on your main PC. It has two parts:
   Microsoft's trial ends after 30 days.
 
 > These steps have not been run yet. The Windows, Sysmon, Defender and Claude Code commands come
-> from the official documentation. The collector config was tested on Linux only. The VirtualBox and Windows setup screens are
-> described from general knowledge, so a label may differ slightly.
+> from the official documentation. The collector config was tested on Linux only. The VirtualBox and
+> Windows setup screens are described from general knowledge, so a label may differ slightly.
 
 ## Before you start
 
@@ -274,6 +274,8 @@ The list shows every program that Claude Code started.
 | `confirmed` | Askance found the right command. All ten should look like this |
 | `unconfirmed` | The time fits, but Askance does not know how Claude Code wrapped the command. It has to learn this first |
 | `no action` | Claude Code started this program by itself. It would look like a possible hijack |
+| `ambiguous` | More than one action or program fits. Wait a few seconds between commands and try again |
+| `not recorded` | Two programs with the same name and process ID started within a second. Try again |
 
 **If the ten commands are not all `confirmed`, stop here.** The output shows what Askance has to
 learn. It contains your commands and paths, so read it before you show it to anyone, and never put
