@@ -111,7 +111,10 @@ an attacker could use the real Claude Code to send events, so it would still not
 
 ### 7. A harmful library or build step
 
-Askance uses few libraries, all with fixed versions and checksums. The tool that builds the package,
+Askance uses few libraries, all with fixed versions and checksums in this repository. The install
+command in the README does not read that list. Its date keeps the tested versions, but the checksums
+are not compared, and a later security update of a library needs a new release of Askance or a newer
+date. The tool that builds the package,
 `uv_build`, has a fixed version but no checksum here. The build steps on GitHub are
 fixed to exact versions, can only read, and hold no secrets. On 26 December 2026, no known
 vulnerability was listed for any of the libraries. That can change every day.
@@ -163,6 +166,7 @@ All of these are fixed, each with a test that failed before.
 | A wrong name for the agent gave Not explained for everything, without a word | An analyst would trust a useless result |
 | Thousands of false events filled the page with reasons | The important ones could be overlooked |
 | Passwords after the short options of common programs were not removed | They could be read on the page |
+| The install command took the newest libraries, not the tested ones | A harmful new version could run on the analyst's PC |
 | Five Sigma rules could be slowed down with a long command line, and two missed common spellings | A late or missing alert |
 | Time grew with the square of the file size in seven places | One hostile file could block Askance for a long time |
 

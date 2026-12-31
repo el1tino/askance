@@ -184,17 +184,18 @@ file that Askance reads.
 1. Start the machine and sign in as `labadmin`.
 2. Open the [collector's releases](https://github.com/open-telemetry/opentelemetry-collector-releases/releases)
    and download the file named `otelcol-contrib_..._windows_amd64.tar.gz`.
-3. Open **Terminal (Admin)**, make a folder and unpack the file there.
+3. Open **Terminal**, not as administrator, and unpack the file in a folder of `labadmin`. The
+   account `dev`, and so Claude Code, cannot open that folder.
 
    ```powershell
-   mkdir C:\otel; cd C:\otel; tar -xf (Get-Item $HOME\Downloads\otelcol-contrib_*_windows_amd64.tar.gz)
+   mkdir $HOME\otel; cd $HOME\otel; tar -xf (Get-Item $HOME\Downloads\otelcol-contrib_*_windows_amd64.tar.gz)
    ```
 
 4. Create the config file. Copy everything from [`lab/collector.yaml`](../lab/collector.yaml) into
    it and save.
 
    ```powershell
-   notepad C:\otel\collector.yaml
+   notepad $HOME\otel\collector.yaml
    ```
 
 5. Start the collector, and leave this window open.
@@ -205,7 +206,14 @@ file that Askance reads.
 
 6. Press **Ctrl+Alt+Del** (in VirtualBox: **Input > Keyboard**), choose **Switch user**, and sign in
    as `dev`. The collector keeps running.
-7. Open **Terminal** and create Claude Code's settings.
+7. Open **Terminal** and check that this is refused. If it shows files, stop: `dev` could change the
+   evidence.
+
+   ```powershell
+   dir C:\Users\labadmin\otel
+   ```
+
+8. Create Claude Code's settings.
 
    ```powershell
    notepad $HOME\.claude\settings.json
@@ -244,11 +252,11 @@ characters.
    git --version, git init, mkdir one, echo hello > two.txt, ls -la, Get-Date, hostname,
    New-Item three.txt, Get-ChildItem, Get-Process -Id $PID`. Click yes each time it asks.
 3. Type `/exit`, and switch back to `labadmin`.
-4. Open a second **Terminal (Admin)** and save the Sysmon log.
+4. Open **Terminal (Admin)** and save the Sysmon log.
 
    ```powershell
    Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -Oldest |
-     ForEach-Object { $_.ToXml() } | Set-Content C:\otel\sysmon.xml -Encoding utf8
+     ForEach-Object { $_.ToXml() } | Set-Content $HOME\otel\sysmon.xml -Encoding utf8
    ```
 
 5. Install uv.
@@ -264,7 +272,7 @@ characters.
    ```
 
    ```powershell
-   uv run python lab/matching/links.py C:\otel\telemetry.jsonl C:\otel\sysmon.xml
+   uv run python lab/matching/links.py $HOME\otel\telemetry.jsonl $HOME\otel\sysmon.xml
    ```
 
 The list shows every program that Claude Code started.
@@ -304,11 +312,11 @@ Connect only this virtual machine, never your main PC.
    **Esc**.
 3. The alert should be in the portal after about 10 minutes.
 4. Export the alert as described in [File import](IMPORT.md#files), and the Sysmon log as in step 9.
-   Save both in `C:\otel`.
+   Save both in `$HOME\otel`, the folder of `labadmin`.
 5. As `labadmin`, ask for the verdict.
 
    ```powershell
-   uv run askance verdict --alert C:\otel\alert.json --telemetry C:\otel\telemetry.jsonl --sysmon C:\otel\sysmon.xml --protected alert telemetry sysmon
+   uv run askance verdict --alert $HOME\otel\alert.json --telemetry $HOME\otel\telemetry.jsonl --sysmon $HOME\otel\sysmon.xml --protected alert telemetry sysmon
    ```
 
    All files come from the same machine here, so none is really protected. You can say so in this lab

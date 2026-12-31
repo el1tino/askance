@@ -1,7 +1,8 @@
 # Collector config for the Askance lab: takes Claude Code's telemetry and writes it to a file.
 #
 # It listens on this PC only. On a real network, run the collector on another computer, so that
-# someone who controls the developer's PC cannot change the file.
+# someone who controls the developer's PC cannot change the file. Then it also needs TLS and an
+# access token, see "Sending telemetry to another computer" in docs/IMPORT.md.
 receivers:
   otlp:
     protocols:

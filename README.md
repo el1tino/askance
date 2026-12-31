@@ -37,8 +37,10 @@ You need [uv](https://docs.astral.sh/uv/) and Git. You do not need Windows, Defe
 Code. This runs the demo without installing it:
 
 ```bash
-uvx --from "git+https://github.com/el1tino/askance@v0.2.0" askance demo
+uvx --exclude-newer 2026-12-26 --from "git+https://github.com/el1tino/askance@v0.2.0" askance demo
 ```
+
+The date keeps the libraries that Askance needs at the versions it was tested with.
 
 Open the address it prints, and sign in with the password it prints. You see the four alerts from
 the table above. All of them are about the same harmless test command from Microsoft, and all files
@@ -110,7 +112,7 @@ The [threat model](docs/THREAT-MODEL.md) says who could trick Askance, and what 
 Install Askance on your own PC:
 
 ```bash
-uv tool install "git+https://github.com/el1tino/askance@v0.2.0"
+uv tool install --exclude-newer 2026-12-26 "git+https://github.com/el1tino/askance@v0.2.0"
 ```
 
 **On the developer's PC** you need [Sysmon](docs/IMPORT.md) and Claude Code's telemetry. Telemetry

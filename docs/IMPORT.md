@@ -76,6 +76,22 @@ same as records someone deleted.
   [lab/collector.yaml](../lab/collector.yaml) is a small collector config that writes such a file.
   Keep its line `append: true`. Without it, the collector **empties the file at every restart**.
 
+## Sending telemetry to another computer
+
+The config above is for one PC, without encryption or a sign-in. If the collector runs on another
+computer, commands go over the network, perhaps with passwords in them. Then it needs both:
+
+- **Encryption:** give the collector a
+  [certificate](https://github.com/open-telemetry/opentelemetry-collector/blob/main/config/configtls/README.md#server-configuration),
+  and use an `https://` address in `OTEL_EXPORTER_OTLP_ENDPOINT`.
+- **An access token:** let the collector ask for a
+  [token](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/extension/bearertokenauthextension/README.md),
+  and give it to Claude Code in `OTEL_EXPORTER_OTLP_HEADERS`. Without one, anyone on the network can
+  send fake events.
+
+The token does not stop fake events from the developer's own PC, because the user's account can read
+it. This comes from the documentation. We have not tried it.
+
 ## How Claude Code starts commands
 
 On Windows, Claude Code has three habits that hide which command a program belongs to. Each one has

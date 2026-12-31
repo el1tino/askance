@@ -21,6 +21,15 @@ def test_every_install_command_gets_the_released_version() -> None:
     assert set(found) == {f"@v{version('askance')}"}
 
 
+def test_every_install_command_gets_the_tested_libraries() -> None:
+    """uv does not read uv.lock here. Without a date it takes whatever is newest."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    commands = re.findall(r"^uv.*git\+https.*$", text, re.MULTILINE)
+    dates = [re.findall(r" --exclude-newer (\d{4}-\d\d-\d\d) ", command) for command in commands]
+    assert dates
+    assert all(date == dates[0] and len(date) == 1 for date in dates)
+
+
 def test_the_build_tool_has_one_exact_version() -> None:
     """uv.lock does not hold build tools, so a range would take whatever is newest."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
