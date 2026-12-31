@@ -378,6 +378,8 @@ made-up parts. Only a test with a real alert can show that.
    [two](https://github.com/anthropics/claude-code/issues/92543)) describe the Bash wrapper on
    Windows much like the one Askance knows. For PowerShell, a temporary file for the current
    folder was reported in the command line, which Askance would not recognise.
+   By default, PowerShell commands also start through `cmd.exe`, and PowerShell can start before the
+   permission prompt. [Two settings](IMPORT.md#how-claude-code-starts-commands) switch that off.
 8. Which programs does Claude Code start by itself on Windows? Until they are on the list of
    known helpers, they look like a possible hijack. According to public bug reports
    ([one](https://github.com/anthropics/claude-code/issues/62348),
@@ -385,7 +387,8 @@ made-up parts. Only a test with a real alert can show that.
    encoded command to check commands before it asks, and Defender has raised alerts about that.
    If its command line differs each time, the list of exact command lines cannot hold it.
 9. On Windows, Claude Code can answer some read-only Bash commands itself, without starting
-   a program. Such an action has no process, which is not suspicious.
+   a program. Such an action has no process, which is not suspicious. A
+   [setting](IMPORT.md#how-claude-code-starts-commands) switches it off.
 10. Does a real alert also list the agent itself, or the programs that started it, as processes?
     Askance judges every listed process, and the most cautious verdict counts. With the agent in
     the list, an alert can be needs review at best. With the terminal in the list, it is Not

@@ -463,9 +463,24 @@ def test_the_list_and_the_alert_page_show_the_same_picture(client: TestClient) -
 def test_a_changeable_file_stands_out(show: Open) -> None:
     scene = Scene()
     scene.flag(scene.agent().action("npm test", 900).program)
-    assert '<td class="warn">' not in show(scene).get("/alerts/1").text
+    marked = re.compile(r'<td[^>]*class="warn"[^>]*>(.*?)</td>', re.DOTALL)
+    assert marked.findall(show(scene).get("/alerts/1").text) == []
     scene.protected.discard(Source.SYSMON)
-    assert show(scene).get("/alerts/1").text.count('<td class="warn">changeable</td>') == 1
+    assert marked.findall(show(scene).get("/alerts/1").text) == ["changeable"]
+
+
+def test_each_cell_about_a_file_names_its_column(show: Open) -> None:
+    """A phone shows the cells below each other, so the heading of a column is far away."""
+    scene = Scene()
+    scene.flag(scene.agent().action("npm test", 900).program)
+    page = show(scene).get("/alerts/1").text
+    table = page[page.index("<table>") : page.index("</table>")]
+    [head, *rows] = re.findall(r"<tr>(.*?)</tr>", table, re.DOTALL)
+    columns = re.findall(r"<th[^>]*>(.*?)</th>", head)[1:]
+    assert columns[-1] == "Gaps"
+    named = [re.findall(r'<td data-label="([^"]+)"', row) for row in rows]
+    assert named.count(columns) == 3
+    assert named.count([]) == 1  # The hook records were not given.
 
 
 def test_the_verdict_on_a_process_is_named_if_the_alert_has_another(show: Open) -> None:

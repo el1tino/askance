@@ -1,14 +1,18 @@
-# Lab setup (optional)
+# Lab guide (optional)
 
-**You do not need this to use, test or develop Askance.** It is only for a later test with
-one real Defender alert.
+**You do not need this to use, test or develop Askance.** It is a test with the real Claude Code
+and one real Defender alert.
 
 It builds one Windows 11 virtual machine with Sysmon and Claude Code. The test runs inside
-it, never on your main PC. Do not start the Defender for Business trial until everything
-here works, because it is time-limited.
+it, never on your main PC. It has two parts:
 
-> These steps have not been run yet. The Windows, Sysmon and Claude Code commands come
-> from the official documentation. The VirtualBox and Windows setup screens are
+- **Part 1** (steps 1 to 9) needs no Defender. It checks whether Askance finds the right command for
+  each program that Claude Code starts.
+- **Part 2** (steps 10 to 12) uses one real alert. Only start it if part 1 works, because
+  Microsoft's trial ends after 30 days.
+
+> These steps have not been run yet. The Windows, Sysmon, Defender and Claude Code commands come
+> from the official documentation. The collector config was tested on Linux only. The VirtualBox and Windows setup screens are
 > described from general knowledge, so a label may differ slightly.
 
 ## Before you start
@@ -18,6 +22,8 @@ Your main PC needs:
 - An Intel or AMD processor (not ARM)
 - 16 GB of memory or more
 - About 100 GB of free disk space
+
+You also need a paid Claude plan. The free one does not include Claude Code.
 
 If any of these is missing, stop here. The steps would be different.
 
@@ -141,7 +147,7 @@ and Askance has to handle both.
    irm https://claude.ai/install.ps1 | iex
    ```
 
-4. Close the terminal, open a new one, and check the version. It must be 2.1.242 or
+4. Close the terminal, open a new one, and check the version. It must be 2.1.333 or
    newer.
 
    ```powershell
@@ -170,22 +176,148 @@ and Askance has to handle both.
 You can return to this point if a test goes wrong. The snapshot contains your Claude
 sign-in, so do not share it.
 
-## Send back these results
+## 8. Turn on the telemetry
 
-Start the machine, sign in as `labadmin`, open **Terminal (Admin)** and run each line.
-Copy the output.
+Claude Code sends its telemetry to a small program, the OpenTelemetry Collector. It writes the
+file that Askance reads.
 
-```powershell
-Get-ComputerInfo -Property OsName, OsVersion, OsBuildNumber
-```
+1. Start the machine and sign in as `labadmin`.
+2. Open the [collector's releases](https://github.com/open-telemetry/opentelemetry-collector-releases/releases)
+   and download the file named `otelcol-contrib_..._windows_amd64.tar.gz`.
+3. Open **Terminal (Admin)**, make a folder and unpack the file there.
 
-```powershell
-Get-Service sysmon* | Format-Table Name, Status
-```
+   ```powershell
+   mkdir C:\otel; cd C:\otel; tar -xf (Get-Item $HOME\Downloads\otelcol-contrib_*_windows_amd64.tar.gz)
+   ```
 
-```powershell
-Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational'; Id=1} | Where-Object { $_.Message -match 'claude' } | Select-Object -First 5 | Format-List TimeCreated, Message
-```
+4. Create the config file. Copy everything from [`lab/collector.yaml`](../lab/collector.yaml) into
+   it and save.
 
-The last one shows whether Sysmon saw Claude Code start its commands. Check the text for
-anything private before you share it, and never put it in this repository.
+   ```powershell
+   notepad C:\otel\collector.yaml
+   ```
+
+5. Start the collector, and leave this window open.
+
+   ```powershell
+   .\otelcol-contrib.exe --config collector.yaml
+   ```
+
+6. Press **Ctrl+Alt+Del** (in VirtualBox: **Input > Keyboard**), choose **Switch user**, and sign in
+   as `dev`. The collector keeps running.
+7. Open **Terminal** and create Claude Code's settings.
+
+   ```powershell
+   notepad $HOME\.claude\settings.json
+   ```
+
+   If the file is empty, paste this. If not, add the lines under `env`.
+
+   ```json
+   {
+     "env": {
+       "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+       "OTEL_LOGS_EXPORTER": "otlp",
+       "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+       "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4318",
+       "OTEL_LOG_TOOL_DETAILS": "1",
+       "OTEL_RESOURCE_INCLUDE_HOST": "1",
+       "CLAUDE_CODE_DISABLE_WINDOWS_SHELL_LAUNCHER": "1",
+       "CLAUDE_CODE_DISABLE_SHELL_HEAD_START": "1",
+       "CLAUDE_CODE_DISABLE_IN_PROCESS_SHELL_READS": "1"
+     }
+   }
+   ```
+
+Hook records are left out here. They are only needed for PowerShell commands with more than 512
+characters.
+
+## 9. Part 1: does Askance find the right command?
+
+1. As `dev`, start Claude Code in the test folder.
+
+   ```powershell
+   cd $HOME\lab-project; claude
+   ```
+
+2. Ask it: `Run these one by one, the first five with Bash and the others with PowerShell:
+   git --version, git init, mkdir one, echo hello > two.txt, ls -la, Get-Date, hostname,
+   New-Item three.txt, Get-ChildItem, Get-Process -Id $PID`. Click yes each time it asks.
+3. Type `/exit`, and switch back to `labadmin`.
+4. Open a second **Terminal (Admin)** and save the Sysmon log.
+
+   ```powershell
+   Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -Oldest |
+     ForEach-Object { $_.ToXml() } | Set-Content C:\otel\sysmon.xml -Encoding utf8
+   ```
+
+5. Install uv.
+
+   ```powershell
+   winget install --id astral-sh.uv -e --source winget
+   ```
+
+6. Open a new **Terminal**, get a copy of Askance, and let it compare the two files.
+
+   ```powershell
+   cd $HOME; git clone https://github.com/el1tino/askance; cd askance
+   ```
+
+   ```powershell
+   uv run python lab/matching/links.py C:\otel\telemetry.jsonl C:\otel\sysmon.xml
+   ```
+
+The list shows every program that Claude Code started.
+
+| You see | What it means |
+|---|---|
+| `confirmed` | Askance found the right command. All ten should look like this |
+| `unconfirmed` | The time fits, but Askance does not know how Claude Code wrapped the command. It has to learn this first |
+| `no action` | Claude Code started this program by itself. It would look like a possible hijack |
+
+**If the ten commands are not all `confirmed`, stop here.** The output shows what Askance has to
+learn. It contains your commands and paths, so read it before you show it to anyone, and never put
+it in this repository.
+
+## 10. Part 2: connect the machine to Defender
+
+1. Start the trial of [Defender for Business](https://learn.microsoft.com/en-us/defender-business/get-defender-business).
+   Microsoft may need a few hours to prepare it.
+2. In the [Defender portal](https://security.microsoft.com), open **Settings > Endpoints >
+   Onboarding**. Choose **Windows 10 and 11**, **Streamlined** and **Local script**, and download the
+   package.
+3. Copy the package into the virtual machine and unpack it. As `labadmin`, run
+   `WindowsDefenderATPLocalOnboardingScript.cmd` in an administrator terminal.
+4. In the portal, wait until the machine is listed under **Assets > Devices**.
+
+Connect only this virtual machine, never your main PC.
+
+## 11. Make one real alert
+
+1. As `dev`, start Claude Code again. Copy the command from
+   [Microsoft's detection test](https://learn.microsoft.com/en-us/defender-endpoint/run-detection-test),
+   ask Claude Code to run it, and click yes. It is harmless: it asks your own PC for a file that does
+   not exist.
+2. The command keeps its window open, so Claude Code may wait. Give it two minutes, then stop it with
+   **Esc**.
+3. The alert should be in the portal after about 10 minutes.
+4. Export the alert as described in [File import](IMPORT.md#files), and the Sysmon log as in step 9.
+   Save both in `C:\otel`.
+5. As `labadmin`, ask for the verdict.
+
+   ```powershell
+   uv run askance verdict --alert C:\otel\alert.json --telemetry C:\otel\telemetry.jsonl --sysmon C:\otel\sysmon.xml --protected alert telemetry sysmon
+   ```
+
+   All files come from the same machine here, so none is really protected. You can say so in this lab
+   only because you know that nobody changed them.
+
+6. The verdict should be **Explained**. Then leave out `telemetry` after `--protected` and run it
+   again. It must **not** be Explained any more.
+
+## 12. Clean up
+
+1. In the portal, open **Settings > Endpoints > Offboarding**, download the local script, and run it
+   in the virtual machine as administrator.
+2. Cancel the trial.
+3. Delete the virtual machine and its snapshot. They contain your Claude sign-in.

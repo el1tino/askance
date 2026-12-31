@@ -1,0 +1,23 @@
+# Collector config for the Askance lab: takes Claude Code's telemetry and writes it to a file.
+#
+# It listens on this PC only. On a real network, run the collector on another computer, so that
+# someone who controls the developer's PC cannot change the file.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+
+exporters:
+  file:
+    path: telemetry.jsonl
+    append: true # Without this line, every restart empties the file.
+
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    logs:
+      receivers: [otlp]
+      exporters: [file]

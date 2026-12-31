@@ -853,6 +853,43 @@ button:hover {
   .chain li:not(.depth-0)::before {
     content: none;
   }
+
+  /* One file below the other. Side by side, the gaps would be outside the screen. */
+
+  thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  tr {
+    display: block;
+    padding-block: 0.7rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  tbody th,
+  td {
+    display: block;
+    padding: 0.1rem 0;
+    border: 0;
+  }
+
+  td[data-label] {
+    position: relative;
+    padding-left: 8.5rem;
+  }
+
+  td time {
+    white-space: normal;
+  }
+
+  td[data-label]::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    color: var(--quiet);
+    font-weight: 400;
+  }
 }
 
 @media print {

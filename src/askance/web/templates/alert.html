@@ -154,12 +154,12 @@
 <th scope="row">{{ source.value }}{% if source in files and files[source].names | length > 1 %} ({{ files[source].names | length }} files){% endif %}</th>
 {% if source in files %}
 {% set file = files[source] %}
-{% if file.protected %}<td>protected</td>{% else %}<td class="warn">changeable</td>{% endif %}
+{% if file.protected %}<td data-label="Mark">protected</td>{% else %}<td data-label="Mark" class="warn">changeable</td>{% endif %}
 
-<td>{{ "{:,}".format(file.records) }}</td>
-<td>{% if file.periods %}{{ times(file.periods | map(attribute="start") | min) }} to {{ times(file.periods | map(attribute="end") | max) }}{% else %}No times{% endif %}</td>
+<td data-label="Records">{{ "{:,}".format(file.records) }}</td>
+<td data-label="Time it covers">{% if file.periods %}{{ times(file.periods | map(attribute="start") | min) }} to {{ times(file.periods | map(attribute="end") | max) }}{% else %}No times{% endif %}</td>
 {% set gaps, more_gaps = few_gaps(source, file.gaps) %}
-<td{% if gaps %} class="warn"{% endif %}>{% for gap in gaps %}{{ recorded(gap.show()) }}{% if not loop.last %}<br>{% endif %}{% else %}No gaps found{% endfor %}{% if more_gaps %}<br>{{ more_gaps }}{% endif %}</td>
+<td data-label="Gaps"{% if gaps %} class="warn"{% endif %}>{% for gap in gaps %}{{ recorded(gap.show()) }}{% if not loop.last %}<br>{% endif %}{% else %}No gaps found{% endfor %}{% if more_gaps %}<br>{{ more_gaps }}{% endif %}</td>
 {% else %}
 <td colspan="4"{% if source in needed %} class="warn"{% endif %}>not given{{ ", so the verdict can never be Explained" if source in needed else " (optional)" }}</td>
 {% endif %}

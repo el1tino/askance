@@ -1,5 +1,7 @@
 # Askance
 
+[![CI](https://github.com/el1tino/askance/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/el1tino/askance/actions/workflows/ci.yml)
+
 Askance tells a security analyst whether a Microsoft Defender alert on a developer's Windows PC
 was caused by an AI coding agent (Claude Code), and whether that action was expected.
 
@@ -31,11 +33,11 @@ The analyst sees **the same alert** in all of these cases:
 
 ## Try the demo
 
-You need [uv](https://docs.astral.sh/uv/) and a copy of this repository. You do not need Windows,
-Defender or Claude Code. In the folder of the repository, run:
+You need [uv](https://docs.astral.sh/uv/) and Git. You do not need Windows, Defender or Claude
+Code. This runs the demo without installing it:
 
 ```bash
-uv run askance demo
+uvx --from "git+https://github.com/el1tino/askance@v0.2.0" askance demo
 ```
 
 Open the address it prints, and sign in with the password it prints. You see the four alerts from
@@ -105,6 +107,12 @@ The [threat model](docs/THREAT-MODEL.md) says who could trick Askance, and what 
 
 ## Use your own files
 
+Install Askance on your own PC:
+
+```bash
+uv tool install "git+https://github.com/el1tino/askance@v0.2.0"
+```
+
 **On the developer's PC** you need [Sysmon](docs/IMPORT.md) and Claude Code's telemetry. Telemetry
 is off by default. These settings are needed in addition to the address of your collector:
 
@@ -115,13 +123,17 @@ is off by default. These settings are needed in addition to the address of your 
 | `OTEL_RESOURCE_INCLUDE_HOST=1` | Includes the name of the computer |
 
 [Claude Code's documentation](https://code.claude.com/docs/en/monitoring-usage) explains them.
+On Windows, Claude Code also needs
+[three settings for how it starts commands](docs/IMPORT.md#how-claude-code-starts-commands).
+Without them, a PowerShell command gets needs review at best, even if a person approved it.
 [File import](docs/IMPORT.md) says how to export each file.
 
-**On your own PC**, give the files to Askance. This example uses the saved test records:
+**On your own PC**, give the files to Askance. This example uses the saved test records in this
+repository:
 
 ```bash
 cd tests/data/sysmon-runner
-uv run askance serve --alert alerts.json --telemetry telemetry.jsonl --sysmon sysmon.xml --hooks hooks.jsonl --protected alert telemetry sysmon hooks --agent standin-agent.exe
+askance serve --alert alerts.json --telemetry telemetry.jsonl --sysmon sysmon.xml --hooks hooks.jsonl --protected alert telemetry sysmon hooks --agent standin-agent.exe
 ```
 
 With your own files, leave out `--agent`. After `--protected`, name only files that come from a
@@ -147,7 +159,7 @@ They were not tested on real data. [More about the rules](docs/RULES.md).
 - [Release notes](CHANGELOG.md)
 - [Report a security problem](SECURITY.md)
 - [Existing tools and what they do not cover](docs/PRIOR-ART.md)
-- [Lab setup](docs/LAB.md) (optional, only for a later test with a real alert)
+- [Lab guide](docs/LAB.md) (optional): a test with the real Claude Code and one real alert
 
 ## Development
 

@@ -35,6 +35,14 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest
+      # The same command as in the README, but with the code of this commit.
+      - name: Install Askance like a user, and ask for a verdict
+        shell: bash
+        run: |
+          uv tool install .
+          askance --version
+          cd src/askance/demo
+          askance verdict --alert alerts.json --telemetry telemetry.jsonl --sysmon sysmon.xml
 
   secrets:
     name: Secret scan (full history)

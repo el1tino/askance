@@ -73,6 +73,24 @@ same as records someone deleted.
   another, which Claude Code cuts after 512 characters. Askance uses that field only if its size
   shows that nothing is missing.
 
+  [lab/collector.yaml](../lab/collector.yaml) is a small collector config that writes such a file.
+  Keep its line `append: true`. Without it, the collector **empties the file at every restart**.
+
+## How Claude Code starts commands
+
+On Windows, Claude Code has three habits that hide which command a program belongs to. Each one has
+a setting that switches it off:
+
+| Setting | What happens without it | What Askance then says |
+|---|---|---|
+| `CLAUDE_CODE_DISABLE_WINDOWS_SHELL_LAUNCHER=1` | PowerShell commands start through `cmd.exe` | Needs review at best |
+| `CLAUDE_CODE_DISABLE_SHELL_HEAD_START=1` | PowerShell can start before a person was asked | It can look like a possible hijack |
+| `CLAUDE_CODE_DISABLE_IN_PROCESS_SHELL_READS=1` | Some commands that only read start no program | Nothing. The action is there, but no process |
+
+They need Claude Code 2.1.333 or newer, and are explained in its
+[list of settings](https://code.claude.com/docs/en/env-vars). **This comes from the documentation.
+Nobody here has tried it on Windows.** The right column was tested with made-up files.
+
 ## Gaps
 
 | Sign | Shown as |
@@ -138,6 +156,13 @@ On throwaway Windows Server 2025 machines, with real Sysmon records and the
 | Sysmon removed and installed again | noticed, on three machines |
 | One Sysmon record left out | noticed, on three machines |
 
+On Linux, with the made-up telemetry of the demo and a real OpenTelemetry Collector (0.167.0):
+
+| Check | Result |
+|---|---|
+| The collector is restarted in between, with `append: true` | Askance reads the same as before |
+| The same without `append: true` | 10 of 23 batches are lost. Askance shows a gap |
+
 Telemetry gaps and a Sysmon crash were tested with made-up files only.
 
 Windows refuses to stop or kill its built-in Sysmon, even for an administrator. Removing it
@@ -167,8 +192,8 @@ small Linux machine:
 - A gap counts for every computer in the file. With files of several PCs, a gap on one can
   keep an alert on another from being Explained.
 - Hook records carry no time and no number, so gaps in them cannot be found.
-- The alert and telemetry files in the tests are made up from the documentation. No real
-  export has been read yet.
+- The alert and telemetry files in the tests are made up from the documentation. No real alert and
+  no telemetry of the real Claude Code has been read yet.
 
 ## Sources
 

@@ -15,6 +15,12 @@ def test_the_newest_release_notes_are_about_this_version() -> None:
     assert f"({version('askance')})" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
+def test_every_install_command_gets_the_released_version() -> None:
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    found = re.findall(r"github\.com/el1tino/askance@(\S+?)\"", text)
+    assert found == [f"v{version('askance')}"] * 2
+
+
 def test_the_build_tool_has_one_exact_version() -> None:
     """uv.lock does not hold build tools, so a range would take whatever is newest."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
